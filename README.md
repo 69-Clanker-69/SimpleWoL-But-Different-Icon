@@ -7,6 +7,8 @@
 
 >**Note** this project is vibe coded via clankers 🤖
 
+>This project is neither dead nor abandoned but to me perfect so i am not doing anything with it but if need i will in future update dependencies and may add new features (highly unlikely as it do one job that i want from it) 
+
 >**Special mention**: for the <a href="https://www.flaticon.com/free-icons/ethernet" title="ethernet icons">Ethernet icons created by Talha Dogar - Flaticon</a>. 
 
 <p float="center">
