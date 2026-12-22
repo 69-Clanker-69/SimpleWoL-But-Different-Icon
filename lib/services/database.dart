@@ -7,12 +7,29 @@ import 'data.dart';
 class DeviceStorage {
   static const _fileName = 'devices.json';
 
+  /// Optional override for the directory that holds devices.json.
+  /// Used by tests to point the storage at a temporary directory.
+  /// When null, the app documents directory is used.
+  static String? documentsDirectoryOverride;
+
   Future<String> getFilePath() async {
-    final appDocumentsDirectory = await getApplicationDocumentsDirectory();
-    return '${appDocumentsDirectory.path}/$_fileName';
+    final directory = documentsDirectoryOverride ??
+        (await getApplicationDocumentsDirectory()).path;
+    return '$directory/$_fileName';
   }
 
+  /// Errors from the most recent loadDevices call, shown in the UI.
+  List<String> lastLoadErrors = [];
+
+  /// Loads the devices from the storage file.
+  ///
+  /// A missing file means an empty list. If the file exists but cannot be
+  /// parsed (bad JSON, wrong field types, wrong date format), the damaged
+  /// file is copied to a timestamped backup that is never overwritten, so
+  /// the original data survives, and the error is reported through
+  /// [lastLoadErrors].
   Future<List<StorageDevice>> loadDevices() async {
+    lastLoadErrors = [];
     try {
       final filePath = await getFilePath();
       final file = File(filePath);
@@ -20,21 +37,48 @@ class DeviceStorage {
       final jsonData = json.decode(fileContents) as List<dynamic>;
       return jsonData.map((item) => StorageDevice.fromJson(item)).toList();
     } on FileSystemException {
+      // no file yet: that is a normal empty state, not an error
       return [];
-    } on FormatException {
-      // TODO: show error in ui
+    } on FormatException catch (e) {
+      await _backupDamagedFile('format', e.message);
+      return [];
+    } on TypeError catch (e) {
+      await _backupDamagedFile('type', e.toString());
       return [];
     }
   }
 
-  /// Saves a list of devices to the file [_fileName] in the app documents directory
+  /// Copies the damaged storage file to a timestamped backup next to it.
+  /// The backup name includes the current time, so it is never overwritten.
+  Future<void> _backupDamagedFile(String reason, String message) async {
+    try {
+      final filePath = await getFilePath();
+      final file = File(filePath);
+      final stamp =
+          DateTime.now().toIso8601String().replaceAll(':', '-');
+      final backupPath = '$filePath.$stamp.bak';
+      await file.copy(backupPath);
+      lastLoadErrors.add(
+          'Devices file was damaged ($reason: $message). A backup was saved to $backupPath');
+    } on FileSystemException {
+      lastLoadErrors.add(
+          'Devices file was damaged and could not be backed up');
+    }
+  }
+
+  /// Saves a list of devices to the file [_fileName] in the app documents directory.
+  ///
+  /// Writes to a temporary file first and flushes it to disk, then renames
+  /// it over the real file. Rename is atomic on the same filesystem, so a
+  /// crash during the write can never leave a half-written devices.json.
   /// [devices] the list of devices to save
   Future<void> saveDevices(List<StorageDevice> devices) async {
     final filePath = await getFilePath();
     final jsonData = devices.map((item) => item.toJson()).toList();
     final jsonString = json.encode(jsonData);
-    final file = File(filePath);
-    await file.writeAsString(jsonString);
+    final tempFile = File('$filePath.tmp');
+    await tempFile.writeAsString(jsonString, flush: true);
+    await tempFile.rename(filePath);
   }
 
   /// Adds a new device to the list of devices

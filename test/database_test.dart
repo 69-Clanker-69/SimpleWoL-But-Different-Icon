@@ -1,0 +1,266 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:simple_wake_on_lan/constants.dart';
+import 'package:simple_wake_on_lan/gen/l10n/app_localizations.dart';
+import 'package:simple_wake_on_lan/screens/home/home.dart';
+import 'package:simple_wake_on_lan/services/data.dart';
+import 'package:simple_wake_on_lan/services/database.dart';
+import 'package:simple_wake_on_lan/services/network.dart';
+
+StorageDevice device(String id, String name, String ip, {String? type}) =>
+    StorageDevice(
+      id: id,
+      hostName: name,
+      ipAddress: ip,
+      macAddress: 'AA:BB:CC:DD:EE:0${id.length}',
+      wolPort: 9,
+      modified: DateTime.parse('2026-01-01T10:00:00.000'),
+      deviceType: type,
+    );
+
+void main() {
+  group('DeviceStorage', () {
+    late Directory tempDir;
+    late DeviceStorage storage;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('wol_test_');
+      DeviceStorage.documentsDirectoryOverride = tempDir.path;
+      storage = DeviceStorage();
+    });
+
+    tearDown(() async {
+      DeviceStorage.documentsDirectoryOverride = null;
+      await tempDir.delete(recursive: true);
+    });
+
+    test('round trip: save then load keeps every field', () async {
+      final original = [
+        device('1', 'nas', '192.168.1.10', type: 'server'),
+        device('2', 'laptop', '192.168.1.20', type: 'laptop'),
+      ];
+
+      await storage.saveDevices(original);
+      final loaded = await storage.loadDevices();
+
+      expect(loaded.length, 2);
+      expect(loaded[0].id, '1');
+      expect(loaded[0].hostName, 'nas');
+      expect(loaded[0].ipAddress, '192.168.1.10');
+      expect(loaded[0].macAddress, 'AA:BB:CC:DD:EE:01');
+      expect(loaded[0].wolPort, 9);
+      expect(loaded[0].deviceType, 'server');
+      expect(loaded[0].modified, DateTime.parse('2026-01-01T10:00:00.000'));
+      expect(storage.lastLoadErrors, isEmpty);
+    });
+
+    test('save is atomic: no .tmp file left behind', () async {
+      await storage.saveDevices([device('1', 'a', '10.0.0.1')]);
+      final tmp = File('${tempDir.path}/devices.json.tmp');
+      expect(tmp.existsSync(), isFalse);
+      expect(File('${tempDir.path}/devices.json').existsSync(), isTrue);
+    });
+
+    test('missing file means empty list, no error', () async {
+      final loaded = await storage.loadDevices();
+      expect(loaded, isEmpty);
+      expect(storage.lastLoadErrors, isEmpty);
+    });
+
+    test('damaged JSON is backed up and reported', () async {
+      await File('${tempDir.path}/devices.json')
+          .writeAsString('{not json at all');
+
+      final loaded = await storage.loadDevices();
+
+      expect(loaded, isEmpty);
+      expect(storage.lastLoadErrors, isNotEmpty);
+      final backups =
+          tempDir.listSync().where((f) => f.path.endsWith('.bak')).toList();
+      expect(backups.length, 1);
+      expect(File(backups.single.path).readAsStringSync(), '{not json at all');
+    });
+
+    test('valid JSON with wrong field types is backed up and reported',
+        () async {
+      await File('${tempDir.path}/devices.json').writeAsString(jsonEncode([
+        {
+          'id': 42, // wrong type: id must be String
+          'hostName': 'nas',
+          'ipAddress': '192.168.1.10',
+          'macAddress': 'AA:BB:CC:DD:EE:FF',
+          'wolPort': 9,
+          'deviceType': 'server',
+          'modified': '2026-01-01T10:00:00.000',
+        }
+      ]));
+
+      final loaded = await storage.loadDevices();
+
+      expect(loaded, isEmpty);
+      expect(storage.lastLoadErrors, isNotEmpty);
+      final backups =
+          tempDir.listSync().where((f) => f.path.endsWith('.bak')).toList();
+      expect(backups.length, 1);
+    });
+
+    test('second damaged load makes a second, different backup', () async {
+      final file = File('${tempDir.path}/devices.json');
+      await file.writeAsString('broken');
+      await storage.loadDevices();
+      // repair the file, then damage it again
+      await file.writeAsString('also broken');
+      await storage.loadDevices();
+
+      final backups =
+          tempDir.listSync().where((f) => f.path.endsWith('.bak')).toList();
+      expect(backups.length, 2);
+      expect(backups.map((f) => f.path).toSet().length, 2);
+    });
+  });
+
+  group('HomePage filter regression (Task 1)', () {
+    late Directory tempDir;
+
+    setUp(() async {
+      tempDir = Directory.systemTemp.createTempSync('wol_home_test_');
+      DeviceStorage.documentsDirectoryOverride = tempDir.path;
+      // dart_ping opens real sockets that never complete in a test isolate,
+      // which would make the widget test hang. Swap in an instant fake.
+      pingImplementation = (ip) async => false;
+    });
+
+    tearDown(() async {
+      DeviceStorage.documentsDirectoryOverride = null;
+      tempDir.deleteSync(recursive: true);
+    });
+
+    Future<List<StorageDevice>> readFile(WidgetTester tester) async {
+      return (await tester.runAsync(() async {
+        final raw =
+            await File('${tempDir.path}/devices.json').readAsString();
+        return (jsonDecode(raw) as List)
+            .map((e) => StorageDevice.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }))!;
+    }
+
+    // _loadDevices runs real file I/O. Inside testWidgets' fake-async zone
+    // that I/O only completes while we are inside tester.runAsync, so pump
+    // frames and yield to real time together until the list is on screen.
+    Future<void> pumpUntilFound(WidgetTester tester, String text) async {
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.runAsync(() async {
+          await Future.delayed(const Duration(milliseconds: 50));
+        });
+        if (find.text(text).evaluate().isNotEmpty) return;
+      }
+    }
+
+    testWidgets('add, edit and delete with a filter on keep hidden devices',
+        (tester) async {
+      // testWidgets runs in a fake-async zone, so all real file I/O must go
+      // through tester.runAsync or it hangs forever.
+      await tester.runAsync(() async {
+        // one server (will be hidden by the filter) and one laptop (visible)
+        await DeviceStorage().saveDevices([
+          device('s1', 'fileserver', '192.168.1.50', type: 'server'),
+          device('l1', 'worklap', '192.168.1.51', type: 'laptop'),
+        ]);
+      });
+
+      // filter: everything OFF except laptop
+      final chips = AppConstants().getChipsDeviceTypes();
+      final filters = List<bool>.filled(chips.length, false);
+      filters[chips.indexWhere((c) => c.value == 'laptop')] = true;
+
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: HomePage(
+          title: 'Home',
+          onSelectedMenuChange: (_) {},
+          selectedMenu: SortingOrder.alphabetical,
+          onSelectedDeviceTypesChange: (_) {},
+          deviceTypesValues: filters,
+        ),
+      ));
+      await pumpUntilFound(tester, 'worklap');
+
+      // the hidden server must not be shown
+      expect(find.text('fileserver'), findsNothing);
+      expect(find.text('worklap'), findsOneWidget);
+
+      Future<void> settle() async {
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      // The save path touches the file system, which only completes inside
+      // tester.runAsync in a widget test.
+      Future<void> settleIo() async {
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          await tester.runAsync(() async {
+            await Future.delayed(const Duration(milliseconds: 20));
+          });
+        }
+      }
+
+      // --- edit the visible device through the real form ---
+      await tester.tap(find.text('worklap'));
+      await settle();
+      await tester.tap(find.text(AppLocalizations.of(
+              tester.element(find.byType(HomePage)))!
+          .homeDeviceCardEditButton));
+      await settle();
+
+      // the edit bottom sheet must have opened
+      expect(find.byType(TextFormField), findsWidgets,
+          reason: 'edit bottom sheet did not open');
+
+      // change the name field to prove the edit round-trips
+      final nameField = find.byType(TextFormField).first;
+      await tester.enterText(nameField, 'worklap-edited');
+
+      // the apply button is at the bottom of a scrollable sheet: make sure
+      // it is on screen before tapping, or the tap silently misses
+      await tester.scrollUntilVisible(find.byIcon(AppConstants.formIcon),
+          200, scrollable: find.byType(Scrollable).first);
+      await tester.tap(find.byIcon(AppConstants.formIcon));
+      await settleIo();
+
+      var onDisk = await readFile(tester);
+      expect(onDisk.length, 2, reason: 'hidden server was dropped on edit');
+      expect(onDisk.map((d) => d.id).toSet(), {'s1', 'l1'});
+      expect(
+          onDisk.firstWhere((d) => d.id == 'l1').hostName, 'worklap-edited');
+
+      // --- delete the visible device ---
+      await tester.tap(find.text('worklap-edited'));
+      await settle();
+      await tester.tap(find.text(AppLocalizations.of(
+              tester.element(find.byType(HomePage)))!
+          .homeDeviceCardEditButton));
+      await settle();
+      await tester.tap(find.text(AppLocalizations.of(
+              tester.element(find.byType(HomePage)))!
+          .formDeleteAlertTitle));
+      await settleIo();
+      await tester.tap(find.text(AppLocalizations.of(
+              tester.element(find.byType(HomePage)))!
+          .formDeleteAlertDelete));
+      await settleIo();
+
+      onDisk = await readFile(tester);
+      expect(onDisk.length, 1, reason: 'hidden server was dropped on delete');
+      expect(onDisk.single.id, 's1');
+    });
+  });
+}

@@ -43,6 +43,7 @@ class _HomePageState extends State<HomePage> {
   List<StorageDevice> _devicesRaw = [];
   List<StorageDevice> _devices = [];
   bool _isLoading = false;
+  String? _loadError;
 
   late List<bool> deviceTypesValues = widget.deviceTypesValues;
 
@@ -76,6 +77,9 @@ class _HomePageState extends State<HomePage> {
       final devices = await _deviceStorage.loadDevices();
       setState(() {
         _devicesRaw = devices;
+        _loadError = _deviceStorage.lastLoadErrors.isEmpty
+            ? null
+            : _deviceStorage.lastLoadErrors.join('\n');
       });
     } on PlatformException catch (e) {
       debugPrint('Failed to load devices: $e');
@@ -360,8 +364,23 @@ void updateDevicesList(List<StorageDevice> devices, String? deviceId) {
             child: CircularProgressIndicator(),
           )
         : _devices.isEmpty
-            ? Text(AppLocalizations.of(context)!.homeNoDevices,
-                style: Theme.of(context).textTheme.bodyMedium)
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_loadError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        AppLocalizations.of(context)!
+                            .homeDevicesFileDamaged,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error),
+                      ),
+                    ),
+                  Text(AppLocalizations.of(context)!.homeNoDevices,
+                      style: Theme.of(context).textTheme.bodyMedium),
+                ],
+              )
             : ListView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),

@@ -188,8 +188,12 @@ Stream<List<Message>> sendWolAndGetMessages(
   }
 }
 
-/// ping a list of devices and return their status
-Future<bool> pingDevice({required String ipAddress}) async {
+/// Pluggable ping implementation so tests can replace the real
+/// network ping (dart_ping opens real sockets that never complete
+/// inside a test isolate). Defaults to the real implementation.
+Future<bool> Function(String ipAddress) pingImplementation = _realPing;
+
+Future<bool> _realPing(String ipAddress) async {
   final ping = Ping(ipAddress, count: 1, timeout: 3);
 
   // Wait for the current ping to complete
@@ -200,6 +204,10 @@ Future<bool> pingDevice({required String ipAddress}) async {
   }
   return false;
 }
+
+/// ping a list of devices and return their status
+Future<bool> pingDevice({required String ipAddress}) =>
+    pingImplementation(ipAddress);
 
 /// Playground: Test different Discover methods
 
