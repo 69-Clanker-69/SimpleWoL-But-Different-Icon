@@ -263,4 +263,54 @@ void main() {
       expect(onDisk.single.id, 's1');
     });
   });
+
+// ---- Task 3: import parse/validate ----
+group('Import validation', () {
+  test('assets/sample.json parses into two valid devices', () {
+    final raw = File('assets/sample.json').readAsStringSync();
+    final jsonData = json.decode(raw) as List<dynamic>;
+    final devices =
+        jsonData.map((item) => StorageDevice.fromJson(item)).toList();
+    expect(devices.length, 2);
+    expect(devices[0].hostName, 'Raspberry Pi');
+    expect(devices[0].ipAddress, '192.168.1.9');
+    expect(devices[1].deviceType, 'printer');
+  });
+
+  test('half-valid file: one good device then a wrong-type field fails whole parse', () {
+    // mirrors what importJsonFile does: parse EVERYTHING before writing
+    final raw = jsonEncode([
+      {
+        'id': 'ok-1',
+        'hostName': 'good',
+        'ipAddress': '10.0.0.1',
+        'macAddress': 'AA:BB:CC:DD:EE:FF',
+        'wolPort': 9,
+        'deviceType': 'server',
+        'modified': '2026-01-01T10:00:00.000',
+      },
+      {
+        'id': 42, // wrong type, blows up StorageDevice.fromJson
+        'hostName': 'bad',
+        'ipAddress': '10.0.0.2',
+        'macAddress': 'AA:BB:CC:DD:EE:00',
+        'wolPort': 9,
+        'deviceType': 'server',
+        'modified': '2026-01-01T10:00:00.000',
+      },
+    ]);
+    expect(
+      () => (json.decode(raw) as List<dynamic>)
+          .map((item) => StorageDevice.fromJson(item))
+          .toList(),
+      throwsA(isA<TypeError>()),
+    );
+  });
+
+  test('broken JSON throws FormatException, not a partial list', () {
+    expect(() => json.decode('{oops') as List<dynamic>,
+        throwsFormatException);
+  });
+});
+
 }

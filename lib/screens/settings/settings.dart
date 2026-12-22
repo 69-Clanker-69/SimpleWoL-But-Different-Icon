@@ -142,11 +142,49 @@ class _SettingsPageState extends State<SettingsPage> {
         return;
       }
       try {
+        // Parse and validate the whole file before writing anything, so a
+        // bad or half-valid file leaves the existing devices untouched.
         final fileContents = await file.readAsString();
         final jsonData = json.decode(fileContents) as List<dynamic>;
         importedDevices =
             jsonData.map((item) => StorageDevice.fromJson(item)).toList();
       } on FileSystemException {
+        if (mounted) {
+          showDialog(
+              context: context,
+              builder: (BuildContext context) {
+                return customDualChoiceAlertdialog(
+                  title: AppLocalizations.of(context)!
+                      .settingsResetDialogWrongJsonFormatTitle,
+                  iconColor: Theme.of(context).colorScheme.error,
+                  child: Text(AppLocalizations.of(context)!
+                      .settingsResetDialogWrongJsonFormatText),
+                  icon: AppConstants.warningIcon,
+                  rightText: AppLocalizations.of(context)!.ok,
+                  rightOnPressed: () => Navigator.pop(context),
+                );
+              });
+        }
+        return;
+      } on FormatException {
+        if (mounted) {
+          showDialog(
+              context: context,
+              builder: (BuildContext context) {
+                return customDualChoiceAlertdialog(
+                  title: AppLocalizations.of(context)!
+                      .settingsResetDialogWrongJsonFormatTitle,
+                  iconColor: Theme.of(context).colorScheme.error,
+                  child: Text(AppLocalizations.of(context)!
+                      .settingsResetDialogWrongJsonFormatText),
+                  icon: AppConstants.warningIcon,
+                  rightText: AppLocalizations.of(context)!.ok,
+                  rightOnPressed: () => Navigator.pop(context),
+                );
+              });
+        }
+        return;
+      } on TypeError {
         if (mounted) {
           showDialog(
               context: context,
@@ -179,10 +217,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 leftOnPressed: () => Navigator.pop(context),
                 rightText: AppLocalizations.of(context)!
                     .settingsResetDialogConfirmButton,
-                rightOnPressed: () => {
-                  deviceStorage.deleteAllDevices(),
-                  deviceStorage.saveDevices(importedDevices),
-                  Navigator.pop(context),
+                rightOnPressed: () async {
+                  // saving already overwrites devices.json completely, so
+                  // deleting the file first is not needed and racing the
+                  // two operations could lose it.
+                  await deviceStorage.saveDevices(importedDevices);
+                  if (context.mounted) Navigator.pop(context);
                 },
               );
             });
