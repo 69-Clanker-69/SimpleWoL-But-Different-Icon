@@ -208,7 +208,7 @@ class _HomePageState extends State<HomePage> {
               MaterialPageRoute(
                   builder: (context) => DiscoverPage(
                         updateDevicesList: updateDevicesList,
-                        devices: _devices,
+                        devices: _devicesRaw,
                       )),
             );
             if (newDevice != null) {
@@ -461,7 +461,7 @@ void showDeviceOptionsDialog({required StorageDevice device}) {
                       title: AppLocalizations.of(context)!
                           .homeEditDeviceAlertTitle,
                       device: device,
-                      devices: _devices,
+                      devices: _devicesRaw,
                       onSubmitDeviceCallback: updateDevicesList))
             });
   }
