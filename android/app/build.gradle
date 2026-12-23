@@ -26,7 +26,7 @@ android {
 
     defaultConfig {
         applicationId "com.idontknowcodingreally.simplewolbutdifferenticon"
-        minSdkVersion 19 
+        minSdkVersion flutter.minSdkVersion 
         targetSdkVersion flutter.targetSdkVersion
         // The Flutter plugin now provides these variables automatically
         versionCode flutter.versionCode
