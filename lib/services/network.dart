@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:dart_ping/dart_ping.dart';
 import 'package:flutter/material.dart';
-import 'package:simple_wake_on_lan/constants.dart';
 import 'dart:io';
 import 'package:wake_on_lan/wake_on_lan.dart';
 import 'data.dart';
@@ -13,18 +12,37 @@ Stream<NetworkDevice> findDevicesInNetwork(
   void Function(double) progressCallback,
 ) {
   final controller = StreamController<NetworkDevice>();
-  var progress = 0;
+  const totalAddresses = 254; // .1 to .254
   const step = 25;
+  var finished = 0;
+  var cancelled = false;
+
+  // The stream must only close when every one of the 254 pings has ended,
+  // not when the lane that happens to hold .254 finishes first: other lanes
+  // can still be running and would then call add on a closed stream.
+  void finishPing() {
+    finished++;
+    if (cancelled) return;
+    progressCallback(finished / totalAddresses);
+    if (finished == totalAddresses) {
+      controller.close();
+    }
+  }
 
   /* Recursive function which pings a single device and schedules the next ping
     step ips away from the current as long as this ip is still within the subnet */
   void pingDevice(int index) async {
     final address = '$networkPrefix.$index';
-    final ping = Ping(address, count: 1, timeout: AppConstants.homePingTimeout);
 
-    // Wait for the current ping to complete
-    await for (final response in ping.stream) {
-      if (response.response != null && response.error == null) {
+    var found = false;
+    try {
+      // Ping through the injectable implementation so tests can swap in an
+      // instant fake; the real one opens a socket per address. An error
+      // from this ping must still count as finished, so the scan always
+      // ends.
+      found = await pingImplementation(address);
+
+      if (found && !cancelled) {
         // try to get the hostname of the device
         String host = "";
         try {
@@ -34,25 +52,24 @@ Stream<NetworkDevice> findDevicesInNetwork(
         } on SocketException {
           host = "";
         }
-        controller.add(NetworkDevice(ipAddress: address, hostName: host));
-        break;
+        if (!cancelled) {
+          controller.add(NetworkDevice(ipAddress: address, hostName: host));
+        }
       }
+    } finally {
+      finishPing();
     }
 
-    // If the end of the subnet is reached, close the stream
-    if (index == 254) {
-      controller.close();
-    }
-
-    // Increase the progress variable and report the result to the UI
-    final progressPercent = ++progress / 255;
-    progressCallback(progressPercent);
-
-    // Schedule the next ping
-    if (index + step < 255) {
+    // Schedule the next ping, but not after the listener cancelled.
+    if (!cancelled && index + step <= totalAddresses) {
       pingDevice(index + step);
     }
   }
+
+  // Stop scheduling pings and adding results once the listener cancels.
+  controller.onCancel = () async {
+    cancelled = true;
+  };
 
   // Start the initial pings.
   for (int i = 1; i <= step; i++) {

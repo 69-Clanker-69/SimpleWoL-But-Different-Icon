@@ -467,6 +467,78 @@ void main() {
     });
   });
 
+  group('Network scan (Task 5)', () {
+    setUp(() {
+      // dart_ping opens real sockets that never complete in a test isolate
+      pingImplementation = (ip) async => false;
+    });
+
+    test('stream closes only after all 254 pings finished, progress reaches 1.0',
+        () async {
+      final progressValues = <double>[];
+      final devices = <NetworkDevice>[];
+      final stream = findDevicesInNetwork('192.168.1', progressValues.add);
+      final sub = stream.listen(devices.add);
+
+      await sub.asFuture().timeout(const Duration(seconds: 30));
+
+      // progress reported once per ping, ending at exactly 1.0
+      expect(progressValues.length, 254,
+          reason: 'progress must be reported once per ping');
+      expect(progressValues.first, closeTo(1 / 254, 1e-9));
+      expect(progressValues.last, 1.0);
+      expect(devices, isEmpty); // fake ping answers false for everything
+    });
+
+    test('devices found on slow lanes still arrive: close waits for all 254',
+        () async {
+      // .250 is the last address of the first lane; in the old code the
+      // lane holding .254 finished first only if it was fastest. Here the
+      // LAST ping (.254, first lane) is instant and every other address
+      // takes 20ms, so .254 finishes long before the rest: the old code
+      // closed the stream then and the slow devices were lost.
+      pingImplementation = (ip) async {
+        if (ip.endsWith('.254')) return true; // instant
+        await Future.delayed(const Duration(milliseconds: 20));
+        return true;
+      };
+
+      final devices = <NetworkDevice>[];
+      final stream =
+          findDevicesInNetwork('192.168.1', (_) {});
+      final sub = stream.listen(devices.add);
+      await sub.asFuture().timeout(const Duration(seconds: 30));
+
+      expect(devices.length, 254,
+          reason: 'devices from slow lanes were dropped when .254 finished first');
+      expect(devices.map((d) => d.ipAddress).toSet().length, 254);
+    });
+
+    test('cancel stops scheduling and adding results', () async {
+      pingImplementation = (ip) async {
+        await Future.delayed(const Duration(milliseconds: 5));
+        return true;
+      };
+
+      final progressValues = <double>[];
+      final devices = <NetworkDevice>[];
+      final stream = findDevicesInNetwork('192.168.1', progressValues.add);
+      final sub = stream.listen(devices.add);
+
+      await Future.delayed(const Duration(milliseconds: 100));
+      await sub.cancel();
+      final progressAtCancel = progressValues.length;
+      final devicesAtCancel = devices.length;
+      expect(progressAtCancel, greaterThan(0), reason: 'scan never started');
+
+      await Future.delayed(const Duration(milliseconds: 500));
+      expect(progressValues.length, progressAtCancel,
+          reason: 'progress kept being reported after cancel');
+      expect(devices.length, devicesAtCancel,
+          reason: 'devices kept being added after cancel');
+    });
+  });
+
 // ---- Task 3: import parse/validate ----
 group('Import validation', () {
   test('assets/sample.json parses into two valid devices', () {
