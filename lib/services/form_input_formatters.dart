@@ -113,6 +113,24 @@ class MACAddressFormatter extends CustomSeparatorFormatter {
         );
 }
 
+/// Keeps the port field digits-only so `int.tryParse` in the form can never
+/// blow up on letters like "abc". Paste is filtered too, unlike the
+/// separator formatters which pass pasted text through untouched.
+class PortDigitsFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
+    final filtered = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (filtered == newValue.text) {
+      return newValue;
+    }
+    return TextEditingValue(
+      text: filtered,
+      selection: TextSelection.collapsed(offset: filtered.length),
+    );
+  }
+}
+
 class IPAddressFormatter extends CustomSeparatorFormatter {
   IPAddressFormatter({super.allowPasteWithoutFormatting = true})
       : super(

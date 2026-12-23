@@ -46,8 +46,13 @@ abstract class ModularBottomFormPage extends StatefulWidget {
 
   /// creates a [NetworkDevice] or [StorageDevice] class out of the currently stored inputs in the TextEditingControllers
   Device get getDevice {
-    final wolPort =
-        controllerPort.text.isEmpty ? null : int.parse(controllerPort.text);
+    // int.tryParse instead of int.parse: with an invalid port (e.g. "99999"
+    // typed past the validator, or text that slipped through "Save with
+    // errors") this returns null instead of throwing, so the device is
+    // still saved.
+    final wolPort = controllerPort.text.isEmpty
+        ? null
+        : int.tryParse(controllerPort.text);
     final deviceType = controllerIcon.text.isEmpty ? null : controllerIcon.text;
     if (device is StorageDevice) {
       final storageDevice = device as StorageDevice;
@@ -391,6 +396,7 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
             controller: widget.controllerPort,
             validator: createValidator(AppConstants.portValidationRegex,
                 AppLocalizations.of(context)!.formPortError),
+            inputFormatters: [PortDigitsFormatter()],
             onSaved: (String? value) {
               // TODO ugly
               setState(() {

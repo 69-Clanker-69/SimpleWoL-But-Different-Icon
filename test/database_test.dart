@@ -264,6 +264,178 @@ void main() {
     });
   });
 
+  group('Port form crash (Task 4)', () {
+    late Directory tempDir;
+
+    setUp(() async {
+      tempDir = Directory.systemTemp.createTempSync('wol_port_test_');
+      DeviceStorage.documentsDirectoryOverride = tempDir.path;
+      pingImplementation = (ip) async => false;
+    });
+
+    tearDown(() async {
+      DeviceStorage.documentsDirectoryOverride = null;
+      tempDir.deleteSync(recursive: true);
+    });
+
+    Future<List<StorageDevice>> readFile(WidgetTester tester) async {
+      return (await tester.runAsync(() async {
+        final raw =
+            await File('${tempDir.path}/devices.json').readAsString();
+        return (jsonDecode(raw) as List)
+            .map((e) => StorageDevice.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }))!;
+    }
+
+    Future<void> pumpUntilFound(WidgetTester tester, String text) async {
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.runAsync(() async {
+          await Future.delayed(const Duration(milliseconds: 50));
+        });
+        if (find.text(text).evaluate().isNotEmpty) return;
+      }
+    }
+
+    Future<void> settleIo(WidgetTester tester) async {
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.runAsync(() async {
+          await Future.delayed(const Duration(milliseconds: 20));
+        });
+      }
+    }
+
+    testWidgets(
+        'saving with a non-number port (7x set directly on the controller) does not crash and saves the device',
+        (tester) async {
+      await tester.runAsync(() async {
+        await DeviceStorage().saveDevices([
+          device('l1', 'worklap', '192.168.1.51', type: 'laptop'),
+        ]);
+      });
+
+      final chips = AppConstants().getChipsDeviceTypes();
+      final filters = List<bool>.filled(chips.length, false);
+      filters[chips.indexWhere((c) => c.value == 'laptop')] = true;
+
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: HomePage(
+          title: 'Home',
+          onSelectedMenuChange: (_) {},
+          selectedMenu: SortingOrder.alphabetical,
+          onSelectedDeviceTypesChange: (_) {},
+          deviceTypesValues: filters,
+        ),
+      ));
+      await pumpUntilFound(tester, 'worklap');
+
+      Future<void> settle() async {
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      // open the edit sheet
+      await tester.tap(find.text('worklap'));
+      await settle();
+      await tester.tap(find.text(AppLocalizations.of(
+              tester.element(find.byType(HomePage)))!
+          .homeDeviceCardEditButton));
+      await settle();
+      expect(find.byType(TextFormField), findsWidgets,
+          reason: 'edit bottom sheet did not open');
+
+      // The formatter keeps the field digits-only, but the controller can
+      // still hold non-number text (paste, programmatic set, or data from
+      // an older app version). The old int.parse threw on "7x" and the
+      // device was not saved. The text is set on the controller directly so
+      // this exercises the crash path itself, not just the formatter.
+      final portField = find.byType(TextFormField).last;
+      tester.widget<TextFormField>(portField).controller!.text = '7x';
+      await settle();
+
+      // apply -> validation dialog appears because port is out of range
+      await tester.scrollUntilVisible(find.byIcon(AppConstants.formIcon),
+          200, scrollable: find.byType(Scrollable).first);
+      await tester.tap(find.byIcon(AppConstants.formIcon));
+      await settle();
+
+      // dialog must be showing the port error
+      expect(find.text(AppLocalizations.of(
+              tester.element(find.byType(HomePage)))!
+          .formErrorMessagePort), findsOneWidget,
+          reason: 'expected the port error in the save-with-errors dialog');
+
+      // choose "Save with errors" -> must save the device and must not
+      // crash. "7x" fails int.tryParse, so wolPort is saved as null.
+      await tester.tap(find.text(AppLocalizations.of(
+              tester.element(find.byType(HomePage)))!
+          .saveWithError));
+      await settleIo(tester);
+
+      final onDisk = await readFile(tester);
+      expect(onDisk.length, 1, reason: 'device was lost on save-with-errors');
+      expect(onDisk.single.id, 'l1');
+    });
+
+    testWidgets(
+        'the digits-only formatter strips letters from the port field',
+        (tester) async {
+      await tester.runAsync(() async {
+        await DeviceStorage().saveDevices([
+          device('l1', 'worklap', '192.168.1.51', type: 'laptop'),
+        ]);
+      });
+
+      final chips = AppConstants().getChipsDeviceTypes();
+      final filters = List<bool>.filled(chips.length, false);
+      filters[chips.indexWhere((c) => c.value == 'laptop')] = true;
+
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: HomePage(
+          title: 'Home',
+          onSelectedMenuChange: (_) {},
+          selectedMenu: SortingOrder.alphabetical,
+          onSelectedDeviceTypesChange: (_) {},
+          deviceTypesValues: filters,
+        ),
+      ));
+      await pumpUntilFound(tester, 'worklap');
+
+      Future<void> settle() async {
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      await tester.tap(find.text('worklap'));
+      await settle();
+      await tester.tap(find.text(AppLocalizations.of(
+              tester.element(find.byType(HomePage)))!
+          .homeDeviceCardEditButton));
+      await settle();
+
+      // type letters into the port field; the formatter must strip them so
+      // the field ends up empty rather than holding "abc"
+      final portField = find.byType(TextFormField).last;
+      await tester.enterText(portField, 'a9b8c');
+      await settle();
+
+      final controller =
+          tester.widget<TextFormField>(portField).controller!;
+      expect(controller.text, '98',
+          reason: 'digits-only formatter did not strip non-digits');
+    });
+  });
+
 // ---- Task 3: import parse/validate ----
 group('Import validation', () {
   test('assets/sample.json parses into two valid devices', () {
