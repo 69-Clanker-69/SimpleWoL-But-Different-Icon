@@ -43,6 +43,7 @@ class _HomePageState extends State<HomePage> {
   List<StorageDevice> _devicesRaw = [];
   List<StorageDevice> _devices = [];
   bool _isLoading = false;
+  String? _loadError;
 
   late List<bool> deviceTypesValues = widget.deviceTypesValues;
 
@@ -53,11 +54,15 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    _loadDevices().then((value) => {
-          filterDevicesByType(),
-          sortDevices(),
-          _pingDevices(),
-        });
+    _loadDevices().then((value) {
+      // The screen can be closed before loading finishes: in that case do
+      // not touch the UI and do not start the ping timer, which would
+      // otherwise never be cancelled.
+      if (!mounted) return;
+      filterDevicesByType();
+      sortDevices();
+      _pingDevices();
+    });
   }
 
   @override
@@ -68,21 +73,28 @@ class _HomePageState extends State<HomePage> {
 
   /// loads a list of devices from the device storage
   Future<void> _loadDevices() async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
     });
 
     try {
       final devices = await _deviceStorage.loadDevices();
+      if (!mounted) return;
       setState(() {
         _devicesRaw = devices;
+        _loadError = _deviceStorage.lastLoadErrors.isEmpty
+            ? null
+            : _deviceStorage.lastLoadErrors.join('\n');
       });
     } on PlatformException catch (e) {
       debugPrint('Failed to load devices: $e');
     } finally {
-      setState(() {
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -208,7 +220,7 @@ class _HomePageState extends State<HomePage> {
               MaterialPageRoute(
                   builder: (context) => DiscoverPage(
                         updateDevicesList: updateDevicesList,
-                        devices: _devices,
+                        devices: _devicesRaw,
                       )),
             );
             if (newDevice != null) {
@@ -360,8 +372,23 @@ void updateDevicesList(List<StorageDevice> devices, String? deviceId) {
             child: CircularProgressIndicator(),
           )
         : _devices.isEmpty
-            ? Text(AppLocalizations.of(context)!.homeNoDevices,
-                style: Theme.of(context).textTheme.bodyMedium)
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_loadError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        AppLocalizations.of(context)!
+                            .homeDevicesFileDamaged,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error),
+                      ),
+                    ),
+                  Text(AppLocalizations.of(context)!.homeNoDevices,
+                      style: Theme.of(context).textTheme.bodyMedium),
+                ],
+              )
             : ListView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
@@ -461,7 +488,7 @@ void showDeviceOptionsDialog({required StorageDevice device}) {
                       title: AppLocalizations.of(context)!
                           .homeEditDeviceAlertTitle,
                       device: device,
-                      devices: _devices,
+                      devices: _devicesRaw,
                       onSubmitDeviceCallback: updateDevicesList))
             });
   }
@@ -469,12 +496,16 @@ void showDeviceOptionsDialog({required StorageDevice device}) {
   /// shows the Alert Dialog for waking the device.
   /// [device] is the device to wake.
   Future<dynamic> showWakeUpDialog(StorageDevice device) {
+    // Create the stream ONCE, before showDialog: the builder can run again
+    // (rotation, theme change) and a stream created inside it would send
+    // the wake packets again on every rebuild.
+    final stream = sendWolAndGetMessages(
+        context: context, device: device.toNetworkDevice());
     return showDialog(
         context: context,
         builder: (context) {
           return StreamBuilder<List<Message>>(
-              stream: sendWolAndGetMessages(
-                  context: context, device: device.toNetworkDevice()),
+              stream: stream,
               builder: (BuildContext context,
                   AsyncSnapshot<List<Message>> snapshot) {
                 // set color, text and icon of dialog box according to the arrived messages

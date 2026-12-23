@@ -26,28 +26,35 @@ android {
 
     defaultConfig {
         applicationId "com.idontknowcodingreally.simplewolbutdifferenticon"
-        minSdkVersion 19 
+        minSdkVersion flutter.minSdkVersion 
         targetSdkVersion flutter.targetSdkVersion
         // The Flutter plugin now provides these variables automatically
         versionCode flutter.versionCode
         versionName flutter.versionName
     }
 
-    // 2. We keep the signingConfigs block but we won't use it in the release build
-    // This prevents errors when the environment variables (secrets) are missing
     signingConfigs {
         release {
-            storeFile file("../key.jks")
-            storePassword System.getenv("KEY_PASSWORD")
-            keyAlias "release"
-            keyPassword System.getenv("ALIAS_PASSWORD")
+            // Set by CI from the repo's secrets. Decoded into build/ at
+            // build time; nothing secret is committed.
+            if (System.getenv("KEYSTORE_BASE64") != null) {
+                def ksFile = new File("${buildDir}/keystore.jks")
+                ksFile.parentFile.mkdirs()
+                ksFile.bytes = Base64.mimeDecoder.decode(System.getenv("KEYSTORE_BASE64"))
+                storeFile ksFile
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
         }
     }
 
     buildTypes {
         release {
-            // This line forces the release APK to be signed so it can be installed
-            signingConfig signingConfigs.debug 
+            // Use the real keystore in CI; fall back to the debug key for
+            // local release builds so they still install without secrets.
+            signingConfig System.getenv("KEYSTORE_BASE64") != null ? signingConfigs.release : signingConfigs.debug
+
             
             minifyEnabled false
             shrinkResources false

@@ -20,6 +20,7 @@
   "homeSortType": "type",
   "homeAddDeviceButton": "Add Devices",
   "homeNoDevices": "No devices yet. Add devices by clicking the + button below",
+  "homeDevicesFileDamaged": "The saved devices file was damaged and could not be read. Your devices were moved to a backup file. You can start fresh or restore the backup manually.",
   "homeFilterDevicesTitle": "Filter Devices",
   "homeDeviceListTitle": "Devices",
   "homeEditDeviceAlertTitle": "Edit Device",

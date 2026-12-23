@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:dart_ping/dart_ping.dart';
+import 'package:network_info_plus/network_info_plus.dart';
 import 'package:flutter/material.dart';
-import 'package:simple_wake_on_lan/constants.dart';
 import 'dart:io';
 import 'package:wake_on_lan/wake_on_lan.dart';
 import 'data.dart';
@@ -13,18 +13,37 @@ Stream<NetworkDevice> findDevicesInNetwork(
   void Function(double) progressCallback,
 ) {
   final controller = StreamController<NetworkDevice>();
-  var progress = 0;
+  const totalAddresses = 254; // .1 to .254
   const step = 25;
+  var finished = 0;
+  var cancelled = false;
+
+  // The stream must only close when every one of the 254 pings has ended,
+  // not when the lane that happens to hold .254 finishes first: other lanes
+  // can still be running and would then call add on a closed stream.
+  void finishPing() {
+    finished++;
+    if (cancelled) return;
+    progressCallback(finished / totalAddresses);
+    if (finished == totalAddresses) {
+      controller.close();
+    }
+  }
 
   /* Recursive function which pings a single device and schedules the next ping
     step ips away from the current as long as this ip is still within the subnet */
   void pingDevice(int index) async {
     final address = '$networkPrefix.$index';
-    final ping = Ping(address, count: 1, timeout: AppConstants.homePingTimeout);
 
-    // Wait for the current ping to complete
-    await for (final response in ping.stream) {
-      if (response.response != null && response.error == null) {
+    var found = false;
+    try {
+      // Ping through the injectable implementation so tests can swap in an
+      // instant fake; the real one opens a socket per address. An error
+      // from this ping must still count as finished, so the scan always
+      // ends.
+      found = await pingImplementation(address);
+
+      if (found && !cancelled) {
         // try to get the hostname of the device
         String host = "";
         try {
@@ -34,31 +53,53 @@ Stream<NetworkDevice> findDevicesInNetwork(
         } on SocketException {
           host = "";
         }
-        controller.add(NetworkDevice(ipAddress: address, hostName: host));
-        break;
+        if (!cancelled) {
+          controller.add(NetworkDevice(ipAddress: address, hostName: host));
+        }
       }
+    } finally {
+      finishPing();
     }
 
-    // If the end of the subnet is reached, close the stream
-    if (index == 254) {
-      controller.close();
-    }
-
-    // Increase the progress variable and report the result to the UI
-    final progressPercent = ++progress / 255;
-    progressCallback(progressPercent);
-
-    // Schedule the next ping
-    if (index + step < 255) {
+    // Schedule the next ping, but not after the listener cancelled.
+    if (!cancelled && index + step <= totalAddresses) {
       pingDevice(index + step);
     }
   }
+
+  // Stop scheduling pings and adding results once the listener cancels.
+  controller.onCancel = () async {
+    cancelled = true;
+  };
 
   // Start the initial pings.
   for (int i = 1; i <= step; i++) {
     pingDevice(i);
   }
 
+  return controller.stream;
+}
+
+/// Reads the phone's Wi-Fi IP address. Injectable so tests can swap in
+// a fake without a plugin channel: null means no Wi-Fi / no network.
+Future<String?> Function() wifiIpLookup = () => NetworkInfo().getWifiIP();
+
+/// Wraps a device-scan stream so it completes when the scan stream closes.
+/// The UI can then tell "a scan is running" from "a scan finished", which
+/// the raw scan stream cannot: after the stream closes, listen() on it
+/// returns a done-future immediately and never fires onDone.
+Stream<T> scanStream<T>(Stream<T> scan) {
+  final controller = StreamController<T>();
+  late StreamSubscription<T> sub;
+  sub = scan.listen(
+    controller.add,
+    onDone: () => controller.close(),
+    // close (instead of just forwarding the error) so awaiting the wrapped
+    // stream always completes, even when the scan dies
+    onError: (Object e, StackTrace s) => controller.close(),
+    cancelOnError: false,
+  );
+  controller.onCancel = () => sub.cancel();
   return controller.stream;
 }
 
@@ -188,8 +229,12 @@ Stream<List<Message>> sendWolAndGetMessages(
   }
 }
 
-/// ping a list of devices and return their status
-Future<bool> pingDevice({required String ipAddress}) async {
+/// Pluggable ping implementation so tests can replace the real
+/// network ping (dart_ping opens real sockets that never complete
+/// inside a test isolate). Defaults to the real implementation.
+Future<bool> Function(String ipAddress) pingImplementation = _realPing;
+
+Future<bool> _realPing(String ipAddress) async {
   final ping = Ping(ipAddress, count: 1, timeout: 3);
 
   // Wait for the current ping to complete
@@ -200,6 +245,10 @@ Future<bool> pingDevice({required String ipAddress}) async {
   }
   return false;
 }
+
+/// ping a list of devices and return their status
+Future<bool> pingDevice({required String ipAddress}) =>
+    pingImplementation(ipAddress);
 
 /// Playground: Test different Discover methods
 
