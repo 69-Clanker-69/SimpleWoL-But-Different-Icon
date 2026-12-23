@@ -44,6 +44,8 @@ dependencies:
   share_plus: ^10.0.0
   file_picker: ^8.0.0
   url_launcher: ^6.3.2
+  # Pinned: adaptive_theme 3.8.0 breaks main.dart (material_ui ThemeData
+  # migration); handle the 3.8 migration in the major-update phase.
   adaptive_theme: 3.7.2
   package_info_plus: ^8.0.0
   rich_text_controller: ^1.4.2
