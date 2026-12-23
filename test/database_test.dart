@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -546,13 +547,8 @@ void main() {
 
     tearDown(() {
       wifiIpLookup = () => NetworkInfo().getWifiIP();
+      scanStarts.clear();
     });
-
-    // the subnet card renders its whole line as one Text: "Subnet: <value>"
-    Future<String> subnetLine(WidgetTester tester) async => tester
-        .widgetList<Text>(find.byType(Text))
-        .map((t) => t.data ?? '')
-        .firstWhere((d) => d.startsWith('Subnet:'));
 
     Future<void> pumpDiscover(WidgetTester tester) async {
       await tester.pumpWidget(MaterialApp(
@@ -573,6 +569,16 @@ void main() {
       }
     }
 
+    // The fake ping's Future.delayed runs on the fake clock, so a full
+    // 254-ping scan takes ~220ms of pump time. Step in small pumps with a
+    // little real time to stay inside a running scan.
+    Future<void> tick(WidgetTester tester) async {
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.runAsync(() async {
+        await Future.delayed(const Duration(milliseconds: 1));
+      });
+    }
+
     testWidgets('no Wi-Fi IP: shows "no network found" instead of looping forever',
         (tester) async {
       // getWifiIP returns null with no Wi-Fi: old code busy-waited on a null
@@ -582,7 +588,12 @@ void main() {
 
       await pumpDiscover(tester);
 
-      expect(await subnetLine(tester), 'Subnet: no network found',
+      // the subnet card renders its whole line as one Text: "Subnet: <value>"
+      final line = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((t) => t.data ?? '')
+          .firstWhere((d) => d.startsWith('Subnet:'));
+      expect(line, 'Subnet: no network found',
           reason: 'without a Wi-Fi IP the no-network card must be shown');
       expect(find.text(AppLocalizations.of(
               tester.element(find.byType(DiscoverPage)))!
@@ -590,23 +601,18 @@ void main() {
           reason: 'discovery must stop cleanly, not hang the screen');
     });
 
-    // Counts every scan that starts, so a test can tell one scan from two.
-    Future<void> pumpScanCounter() async {
+    testWidgets('pull-to-refresh during a running scan does not start a second scan',
+        (tester) async {
       scanStarts.clear();
       wifiIpLookup = () async {
         scanStarts.add('wifi');
         return '192.168.17.42';
       };
       pingImplementation = (ip) async {
-        // slow scan: ~5s per lane, so a second scan would clearly show up
         await Future.delayed(const Duration(milliseconds: 20));
         return false;
       };
-    }
 
-    testWidgets('pull-to-refresh during a running scan does not start a second scan',
-        (tester) async {
-      await pumpScanCounter();
       await tester.pumpWidget(MaterialApp(
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -617,46 +623,37 @@ void main() {
         ),
       ));
 
-      // The fake ping's Future.delayed(20ms) runs on the fake clock, so a
-      // full 254-ping scan takes ~220ms of pump time. Step in small pumps
-      // to stay inside a running scan.
-      Future<void> tick() async {
-        await tester.pump(const Duration(milliseconds: 10));
-        await tester.runAsync(() async {
-          await Future.delayed(const Duration(milliseconds: 1));
-        });
-      }
-
       for (var i = 0; i < 5; i++) {
-        await tick(); // ~50ms fake time: scan clearly still running
+        await tick(tester); // ~50ms fake time: scan clearly still running
       }
       expect(scanStarts.length, 1);
 
-      // Pull to refresh while the first scan is still running. The guard
-      // must make this a no-op: still exactly one scan.
-      await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
-      await tester.pump(); // start the refresh gesture
+      // Pull to refresh while the first scan is still running: the refresh
+      // waits for it, so still exactly one scan.
+      final scrollable = find.byType(Scrollable).first;
+      await tester.fling(scrollable, const Offset(0, 300), 1000);
+      await tester.pump();
       for (var i = 0; i < 5; i++) {
-        await tick(); // ~100ms fake time total: still mid-first-scan
+        await tick(tester);
       }
       expect(scanStarts.length, 1,
           reason: 'pull-to-refresh during a running scan started a second scan');
 
       // Let the first scan finish, then refresh again: that one must run.
       for (var i = 0; i < 80; i++) {
-        await tick();
+        await tick(tester);
       }
-      await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+      await tester.fling(scrollable, const Offset(0, 300), 1000);
       await tester.pump();
       for (var i = 0; i < 10; i++) {
-        await tick();
+        await tick(tester);
       }
       expect(scanStarts.length, greaterThanOrEqualTo(2),
           reason: 'refresh after a finished scan must start a new scan');
 
       // let the second scan finish so no timers are pending at test end
       for (var i = 0; i < 80; i++) {
-        await tick();
+        await tick(tester);
       }
     });
 
@@ -679,10 +676,7 @@ void main() {
         ),
       ));
       for (var i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
-        await tester.runAsync(() async {
-          await Future.delayed(const Duration(milliseconds: 20));
-        });
+        await tick(tester);
       }
       expect(scanStarts.length, 1);
 
@@ -695,26 +689,145 @@ void main() {
         await Future.delayed(const Duration(milliseconds: 20));
         return ip.endsWith('.7');
       };
-      await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+      final scrollable = find.byType(Scrollable).first;
+      await tester.fling(scrollable, const Offset(0, 300), 1000);
       await tester.pump();
-      for (var i = 0;
-          i < 20 && scanStarts.length < 2;
-          i++) {
-        await tester.pump(const Duration(milliseconds: 50));
-        await tester.runAsync(() async {
-          await Future.delayed(const Duration(milliseconds: 20));
-        });
+      for (var i = 0; i < 20 && scanStarts.length < 2; i++) {
+        await tick(tester);
       }
       expect(scanStarts.length, greaterThanOrEqualTo(2),
           reason: 'pull-to-refresh must retry after a no-Wi-Fi scan');
 
-      // let the retried scan run to completion so no timers are pending at
-      // test end (the fake ping delays are real async I/O)
-      for (var i = 0; i < 300; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-        await tester.runAsync(() async {
-          await Future.delayed(const Duration(milliseconds: 10));
-        });
+      // let the retried scan run to completion so no timers are pending
+      for (var i = 0; i < 80; i++) {
+        await tick(tester);
+      }
+    });
+
+    testWidgets('refresh after a finished scan and mid-scan never list the same IP twice',
+        (tester) async {
+      scanStarts.clear();
+      wifiIpLookup = () async {
+        scanStarts.add('wifi');
+        return '192.168.17.42';
+      };
+      pingImplementation = (ip) async {
+        await Future.delayed(const Duration(milliseconds: 20));
+        return ip.endsWith('.7') || ip.endsWith('.254');
+      };
+
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: DiscoverPage(
+          updateDevicesList: (devices, type) {},
+          devices: [],
+        ),
+      ));
+
+      // scan 1 runs to completion and lists both found devices once
+      for (var i = 0; i < 80; i++) {
+        await tick(tester);
+      }
+      expect(scanStarts.length, 1);
+      expect(find.text('192.168.17.7'), findsOneWidget);
+      expect(find.text('192.168.17.254'), findsOneWidget);
+
+      // refresh after the finished scan. Target the outer scrollable: once
+      // devices are listed there are two scrollables on the screen.
+      final scrollable = find.byType(Scrollable).first;
+      await tester.fling(scrollable, const Offset(0, 300), 1000);
+      await tester.pump();
+      for (var i = 0; i < 80; i++) {
+        await tick(tester);
+      }
+      expect(scanStarts.length, greaterThanOrEqualTo(2),
+          reason: 'refresh after a finished scan must rescan');
+      expect(find.text('192.168.17.7'), findsOneWidget,
+          reason: 'same IP listed twice after refreshing a finished scan');
+      expect(find.text('192.168.17.254'), findsOneWidget);
+
+      // start another scan, then refresh while it is still running
+      await tester.fling(scrollable, const Offset(0, 300), 1000);
+      await tester.pump();
+      for (var i = 0; i < 5; i++) {
+        await tick(tester); // ~50ms fake time: scan clearly still running
+      }
+      await tester.fling(scrollable, const Offset(0, 300), 1000);
+      await tester.pump();
+      // the running scan finishes; give it plenty of pump time
+      for (var i = 0; i < 200; i++) {
+        await tick(tester);
+      }
+      expect(find.text('192.168.17.7'), findsOneWidget,
+          reason: 'same IP listed twice after a mid-scan refresh');
+      expect(find.text('192.168.17.254'), findsOneWidget);
+    });
+
+    testWidgets('leaving mid-scan: no errors, no setState after dispose',
+        (tester) async {
+      scanStarts.clear();
+      wifiIpLookup = () async {
+        scanStarts.add('wifi');
+        return '192.168.17.42';
+      };
+      // gates keep the first scan running until we release them, so the
+      // screen is definitely mid-scan when it is popped
+      final gates = <Completer<void>>[];
+      pingImplementation = (ip) {
+        final gate = Completer<void>();
+        gates.add(gate);
+        return gate.future.then((_) => false);
+      };
+
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => ElevatedButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => DiscoverPage(
+                    updateDevicesList: (devices, type) {},
+                    devices: [],
+                  ),
+                )),
+            child: const Text('open'),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      for (var i = 0; i < 5; i++) {
+        await tick(tester);
+      }
+      expect(scanStarts.length, 1, reason: 'first scan should have started');
+      expect(gates, isNotEmpty, reason: 'first scan should have started pings');
+
+      // mid-scan refresh: the refresh waits for the running scan
+      final scrollable = find.byType(Scrollable).first;
+      await tester.fling(scrollable, const Offset(0, 300), 1000);
+      await tester.pump();
+      for (var i = 0; i < 3; i++) {
+        await tick(tester);
+      }
+
+      // leave the screen while the refresh is still waiting. A setState
+      // after dispose would fail the test by itself.
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      for (var i = 0; i < 30; i++) {
+        await tick(tester);
+      }
+      expect(scanStarts.length, 1,
+          reason: 'leaving mid-scan started a new scan');
+
+      // release the gates so the scan can finish and no timers are pending
+      for (final g in gates) {
+        if (!g.isCompleted) g.complete();
+      }
+      for (var i = 0; i < 80; i++) {
+        await tick(tester);
       }
     });
 
@@ -735,7 +848,11 @@ void main() {
         });
       }
 
-      expect(await subnetLine(tester), 'Subnet: 192.168.17',
+      final line = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((t) => t.data ?? '')
+          .firstWhere((d) => d.startsWith('Subnet:'));
+      expect(line, 'Subnet: 192.168.17',
           reason: 'a Wi-Fi IP means the subnet card must show the subnet');
       expect(find.text('192.168.17.254'), findsOneWidget);
       expect(find.text('192.168.17.7'), findsOneWidget);

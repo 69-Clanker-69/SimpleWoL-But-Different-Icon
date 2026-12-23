@@ -94,7 +94,9 @@ Stream<T> scanStream<T>(Stream<T> scan) {
   sub = scan.listen(
     controller.add,
     onDone: () => controller.close(),
-    onError: (Object e, StackTrace s) => controller.addError(e, s),
+    // close (instead of just forwarding the error) so awaiting the wrapped
+    // stream always completes, even when the scan dies
+    onError: (Object e, StackTrace s) => controller.close(),
     cancelOnError: false,
   );
   controller.onCancel = () => sub.cancel();

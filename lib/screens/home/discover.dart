@@ -28,20 +28,17 @@ class _DiscoverPageState extends State<DiscoverPage> {
     _startDiscovery();
   }
 
-  bool _scanning = false;
+  // Reference to the running scan; null when no scan is running.
+  // onRefresh returns this future when a scan is already running, so the
+  // refresh indicator waits for it and no second scan is ever started.
+  Future<void>? _scanFuture;
 
-  // Returns true when a scan actually ran, false when one was already
-  // running and this call was skipped.
-  Future<bool> _startDiscovery() async {
-    // Pull-to-refresh and initState can overlap; never scan twice.
-    if (_scanning) return false;
-    _scanning = true;
-    try {
-      await _deviceDiscovery();
-      return true;
-    } finally {
-      _scanning = false;
-    }
+  // Starts a scan unless one is already running, and returns the future of
+  // the running (or freshly started) scan.
+  Future<void> _startDiscovery() {
+    return _scanFuture ??= _deviceDiscovery().whenComplete(() {
+      _scanFuture = null;
+    });
   }
 
   String? _subnet;
@@ -113,9 +110,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
       }
       if (!completer.isCompleted) completer.complete();
     });
-    // If the screen is gone the stream may never close: do not hang the
-    // refresh indicator forever.
-    completer.future.timeout(const Duration(seconds: 60), onTimeout: () { /* ignore */ });
     return completer.future;
   }
 
@@ -123,6 +117,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
   void dispose() {
     super.dispose();
     _subscription?.cancel();
+    // Anything awaiting the running scan (e.g. a refresh indicator) must
+    // not hang after the screen is gone.
+    _scanFuture = null;
   }
 
   @override
@@ -151,19 +148,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
     return RefreshIndicator(
       // on refresh call network method and update the list
       onRefresh: () async {
-        // on refresh should just be called when a scan of the network is done;
-        // it must also retry after a scan that found no network at all, and
-        // when a refresh lands mid-scan it waits for that scan and then runs
-        // a fresh one instead of silently doing nothing.
-        bool ran = await _startDiscovery();
-        if (!ran && mounted) {
-          // a scan was already running: _startDiscovery returned false, so
-          // wait for it to finish and start a fresh scan
-          while (_subscription != null && mounted) {
-            await Future.delayed(const Duration(milliseconds: 100));
-          }
-          if (mounted) await _startDiscovery();
-        }
+        // If a scan is running, wait for it; otherwise start a new one.
+        // Either way the refresh indicator stays up until the scan ends,
+        // and a retry after no network or a finished scan works.
+        await _startDiscovery();
       },
       child: Column(
         children: [
