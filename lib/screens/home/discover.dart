@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:network_info_plus/network_info_plus.dart';
 import 'package:simple_wake_on_lan/gen/l10n/app_localizations.dart';
 import 'package:simple_wake_on_lan/constants.dart';
 import 'bottom_sheet_form.dart';
@@ -24,22 +23,39 @@ class _DiscoverPageState extends State<DiscoverPage> {
   @override
   void initState() {
     super.initState();
-    initSubnet();
-    _deviceDiscovery();
+    // No fire-and-forget calls here: _deviceDiscovery awaits initSubnet
+    // itself and shows the "no network" state when there is no Wi-Fi IP.
+    _startDiscovery();
+  }
+
+  bool _scanning = false;
+
+  Future<void> _startDiscovery() async {
+    // Pull-to-refresh and initState can overlap; never scan twice.
+    if (_scanning) return;
+    _scanning = true;
+    try {
+      await _deviceDiscovery();
+    } finally {
+      _scanning = false;
+    }
   }
 
   String? _subnet;
 
-  Future<void> initSubnet() async {
-    String? subnet = await NetworkInfo()
-        .getWifiIP()
-        .then((value) => value?.substring(0, value.lastIndexOf('.')));
+  Future<String?> initSubnet() async {
+    // Awaited by the caller instead of running fire-and-forget.
+    final String? ip = await wifiIpLookup();
+    final String? subnet = (ip != null && ip.lastIndexOf('.') > 0)
+        ? ip.substring(0, ip.lastIndexOf('.'))
+        : null;
 
-    if (!mounted) return;
+    if (!mounted) return subnet;
 
     setState(() {
       _subnet = subnet;
     });
+    return subnet;
   }
 
   // variables for discovering network devices and showing the progress in the ui
@@ -54,12 +70,15 @@ class _DiscoverPageState extends State<DiscoverPage> {
       _progress = 0.0;
     });
 
-    // wait until _subnet is initialized
-    while (_subnet == null) {
-      await Future.delayed(const Duration(milliseconds: 100));
-    }
+    // Get the subnet by awaiting it. Without a Wi-Fi IP there is nothing to
+    // scan: the "no network found" card stays visible and we simply stop
+    // instead of looping forever. Pull-to-refresh calls this again, so
+    // retrying works once Wi-Fi is back.
+    final subnet = await initSubnet();
+    if (subnet == null) return;
+    if (!mounted) return;
 
-    final stream = findDevicesInNetwork(_subnet!, (progress) {
+    final stream = findDevicesInNetwork(subnet, (progress) {
       if (!mounted) {
         // Exit the loop if the widget is no longer mounted.
         return;
@@ -81,6 +100,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
         _devices.sort((NetworkDevice a, NetworkDevice b) => -a.compareTo(b));
       });
     }, onDone: () {
+      if (!mounted) return;
       setState(() {
         _subscription = null;
       });
@@ -119,11 +139,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
     return RefreshIndicator(
       // on refresh call network method and update the list
       onRefresh: () async {
-        // on refresh should just be called when a scan of the network is done
-        if (_subscription == null) {
-          initSubnet();
-          _deviceDiscovery();
-        }
+        // on refresh should just be called when a scan of the network is done;
+        // it must also retry after a scan that found no network at all
+        await _startDiscovery();
       },
       child: Column(
         children: [

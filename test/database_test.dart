@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_wake_on_lan/constants.dart';
 import 'package:simple_wake_on_lan/gen/l10n/app_localizations.dart';
+import 'package:simple_wake_on_lan/screens/home/discover.dart';
 import 'package:simple_wake_on_lan/screens/home/home.dart';
 import 'package:simple_wake_on_lan/services/data.dart';
 import 'package:simple_wake_on_lan/services/database.dart';
+import 'package:network_info_plus/network_info_plus.dart';
 import 'package:simple_wake_on_lan/services/network.dart';
 
 StorageDevice device(String id, String name, String ip, {String? type}) =>
@@ -536,6 +538,77 @@ void main() {
           reason: 'progress kept being reported after cancel');
       expect(devices.length, devicesAtCancel,
           reason: 'devices kept being added after cancel');
+    });
+  });
+
+  group('Discovery screen (Task 6)', () {
+    tearDown(() {
+      wifiIpLookup = () => NetworkInfo().getWifiIP();
+    });
+
+    // the subnet card renders its whole line as one Text: "Subnet: <value>"
+    Future<String> subnetLine(WidgetTester tester) async => tester
+        .widgetList<Text>(find.byType(Text))
+        .map((t) => t.data ?? '')
+        .firstWhere((d) => d.startsWith('Subnet:'));
+
+    Future<void> pumpDiscover(WidgetTester tester) async {
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: DiscoverPage(
+          updateDevicesList: (devices, type) {},
+          devices: [],
+        ),
+      ));
+      // let initState's discovery and all real async work settle
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.runAsync(() async {
+          await Future.delayed(const Duration(milliseconds: 20));
+        });
+      }
+    }
+
+    testWidgets('no Wi-Fi IP: shows "no network found" instead of looping forever',
+        (tester) async {
+      // getWifiIP returns null with no Wi-Fi: old code busy-waited on a null
+      // _subnet forever, so no device list ever appeared.
+      wifiIpLookup = () async => null;
+      pingImplementation = (ip) async => false;
+
+      await pumpDiscover(tester);
+
+      expect(await subnetLine(tester), 'Subnet: no network found',
+          reason: 'without a Wi-Fi IP the no-network card must be shown');
+      expect(find.text(AppLocalizations.of(
+              tester.element(find.byType(DiscoverPage)))!
+          .discoverNetworkDevicesTitle), findsOneWidget,
+          reason: 'discovery must stop cleanly, not hang the screen');
+    });
+
+    testWidgets('with a Wi-Fi IP: scans the subnet and shows found devices',
+        (tester) async {
+      wifiIpLookup = () async => '192.168.17.42';
+      pingImplementation = (ip) async => ip.endsWith('.7') || ip.endsWith('.254');
+
+      await pumpDiscover(tester);
+      // wait for the found devices to appear (reverse DNS can fail in tests;
+      // findDevicesInNetwork handles that and still adds the device)
+      for (var i = 0;
+          i < 20 && find.text('192.168.17.254').evaluate().isEmpty;
+          i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.runAsync(() async {
+          await Future.delayed(const Duration(milliseconds: 20));
+        });
+      }
+
+      expect(await subnetLine(tester), 'Subnet: 192.168.17',
+          reason: 'a Wi-Fi IP means the subnet card must show the subnet');
+      expect(find.text('192.168.17.254'), findsOneWidget);
+      expect(find.text('192.168.17.7'), findsOneWidget);
     });
   });
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dart_ping/dart_ping.dart';
+import 'package:network_info_plus/network_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'dart:io';
 import 'package:wake_on_lan/wake_on_lan.dart';
@@ -78,6 +79,10 @@ Stream<NetworkDevice> findDevicesInNetwork(
 
   return controller.stream;
 }
+
+/// Reads the phone's Wi-Fi IP address. Injectable so tests can swap in
+// a fake without a plugin channel: null means no Wi-Fi / no network.
+Future<String?> Function() wifiIpLookup = () => NetworkInfo().getWifiIP();
 
 /// sends the magic packet to the [device] that should receive a magic wol package in order to get woken up
 Stream<Message> sendWolPackage(
