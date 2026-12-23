@@ -40,8 +40,10 @@ class AppConstants {
       r'^(?:[0-9A-Fa-f]{2}([-:]))(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}$';
   static const macSubStringValidationRegex =
       r'^(?:[0-9A-Fa-f]{2}(?:([-:])|$)){0,5}[0-9A-Fa-f]{0,2}$';
+  // valid TCP/UDP port: 1-65535. "0" is not a valid port, and anything
+  // with more than 5 digits or above 65535 is rejected.
   static const portValidationRegex =
-      r'^([0-9]{1,4}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$';
+      r'^([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$';
   static const formWrongFormatIcon = Icons.assignment_outlined;
   static const formInvalidArgument = Icons.cancel_outlined;
 

@@ -436,6 +436,37 @@ void main() {
     });
   });
 
+  group('Port validation range (1-65535)', () {
+    test('regex accepts 1, 7, 9, 65535 and rejects 0, 65536, 99999, abc', () {
+      final re = RegExp(AppConstants.portValidationRegex);
+      for (final ok in ['1', '7', '9', '1024', '65535']) {
+        expect(re.hasMatch(ok), isTrue, reason: '$ok should be valid');
+      }
+      for (final bad in ['0', '00', '65536', '99999', '100000', 'abc', '7x', '-1']) {
+        expect(re.hasMatch(bad), isFalse, reason: '$bad should be invalid');
+      }
+    });
+
+    test('the port field validator allows empty and rejects 0 and 65536',
+        () {
+      // mirrors the inline validator on the port field in
+      // bottom_sheet_form.dart: empty means "no port" and stays allowed
+      String? portValidator(String? value) =>
+          value == null || value.isEmpty
+              ? null
+              : RegExp(AppConstants.portValidationRegex).hasMatch(value)
+                  ? null
+                  : 'invalid';
+
+      expect(portValidator(null), isNull, reason: 'null stays allowed');
+      expect(portValidator(''), isNull, reason: 'empty stays allowed');
+      expect(portValidator('7'), isNull);
+      expect(portValidator('65535'), isNull);
+      expect(portValidator('0'), isNotNull, reason: '0 is not a valid port');
+      expect(portValidator('65536'), isNotNull, reason: '65536 is out of range');
+    });
+  });
+
 // ---- Task 3: import parse/validate ----
 group('Import validation', () {
   test('assets/sample.json parses into two valid devices', () {
