@@ -84,6 +84,23 @@ Stream<NetworkDevice> findDevicesInNetwork(
 // a fake without a plugin channel: null means no Wi-Fi / no network.
 Future<String?> Function() wifiIpLookup = () => NetworkInfo().getWifiIP();
 
+/// Wraps a device-scan stream so it completes when the scan stream closes.
+/// The UI can then tell "a scan is running" from "a scan finished", which
+/// the raw scan stream cannot: after the stream closes, listen() on it
+/// returns a done-future immediately and never fires onDone.
+Stream<T> scanStream<T>(Stream<T> scan) {
+  final controller = StreamController<T>();
+  late StreamSubscription<T> sub;
+  sub = scan.listen(
+    controller.add,
+    onDone: () => controller.close(),
+    onError: (Object e, StackTrace s) => controller.addError(e, s),
+    cancelOnError: false,
+  );
+  controller.onCancel = () => sub.cancel();
+  return controller.stream;
+}
+
 /// sends the magic packet to the [device] that should receive a magic wol package in order to get woken up
 Stream<Message> sendWolPackage(
     {required BuildContext context, required NetworkDevice device}) async* {

@@ -30,12 +30,15 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   bool _scanning = false;
 
-  Future<void> _startDiscovery() async {
+  // Returns true when a scan actually ran, false when one was already
+  // running and this call was skipped.
+  Future<bool> _startDiscovery() async {
     // Pull-to-refresh and initState can overlap; never scan twice.
-    if (_scanning) return;
+    if (_scanning) return false;
     _scanning = true;
     try {
       await _deviceDiscovery();
+      return true;
     } finally {
       _scanning = false;
     }
@@ -78,7 +81,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
     if (subnet == null) return;
     if (!mounted) return;
 
-    final stream = findDevicesInNetwork(subnet, (progress) {
+    // scanStream wraps the scan so its future completes when the stream
+    // closes; awaiting it in onRefresh tells us the scan is really done.
+    final completer = Completer<void>();
+    final stream = scanStream(findDevicesInNetwork(subnet, (progress) {
       if (!mounted) {
         // Exit the loop if the widget is no longer mounted.
         return;
@@ -86,7 +92,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
       setState(() {
         _progress = progress;
       });
-    });
+    }));
 
     _subscription = stream.listen((device) {
       if (!mounted) {
@@ -100,11 +106,17 @@ class _DiscoverPageState extends State<DiscoverPage> {
         _devices.sort((NetworkDevice a, NetworkDevice b) => -a.compareTo(b));
       });
     }, onDone: () {
-      if (!mounted) return;
-      setState(() {
-        _subscription = null;
-      });
+      if (mounted) {
+        setState(() {
+          _subscription = null;
+        });
+      }
+      if (!completer.isCompleted) completer.complete();
     });
+    // If the screen is gone the stream may never close: do not hang the
+    // refresh indicator forever.
+    completer.future.timeout(const Duration(seconds: 60), onTimeout: () { /* ignore */ });
+    return completer.future;
   }
 
   @override
@@ -140,8 +152,18 @@ class _DiscoverPageState extends State<DiscoverPage> {
       // on refresh call network method and update the list
       onRefresh: () async {
         // on refresh should just be called when a scan of the network is done;
-        // it must also retry after a scan that found no network at all
-        await _startDiscovery();
+        // it must also retry after a scan that found no network at all, and
+        // when a refresh lands mid-scan it waits for that scan and then runs
+        // a fresh one instead of silently doing nothing.
+        bool ran = await _startDiscovery();
+        if (!ran && mounted) {
+          // a scan was already running: _startDiscovery returned false, so
+          // wait for it to finish and start a fresh scan
+          while (_subscription != null && mounted) {
+            await Future.delayed(const Duration(milliseconds: 100));
+          }
+          if (mounted) await _startDiscovery();
+        }
       },
       child: Column(
         children: [

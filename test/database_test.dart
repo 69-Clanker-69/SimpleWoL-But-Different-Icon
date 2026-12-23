@@ -542,6 +542,8 @@ void main() {
   });
 
   group('Discovery screen (Task 6)', () {
+    final scanStarts = <String>[];
+
     tearDown(() {
       wifiIpLookup = () => NetworkInfo().getWifiIP();
     });
@@ -586,6 +588,134 @@ void main() {
               tester.element(find.byType(DiscoverPage)))!
           .discoverNetworkDevicesTitle), findsOneWidget,
           reason: 'discovery must stop cleanly, not hang the screen');
+    });
+
+    // Counts every scan that starts, so a test can tell one scan from two.
+    Future<void> pumpScanCounter() async {
+      scanStarts.clear();
+      wifiIpLookup = () async {
+        scanStarts.add('wifi');
+        return '192.168.17.42';
+      };
+      pingImplementation = (ip) async {
+        // slow scan: ~5s per lane, so a second scan would clearly show up
+        await Future.delayed(const Duration(milliseconds: 20));
+        return false;
+      };
+    }
+
+    testWidgets('pull-to-refresh during a running scan does not start a second scan',
+        (tester) async {
+      await pumpScanCounter();
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: DiscoverPage(
+          updateDevicesList: (devices, type) {},
+          devices: [],
+        ),
+      ));
+
+      // The fake ping's Future.delayed(20ms) runs on the fake clock, so a
+      // full 254-ping scan takes ~220ms of pump time. Step in small pumps
+      // to stay inside a running scan.
+      Future<void> tick() async {
+        await tester.pump(const Duration(milliseconds: 10));
+        await tester.runAsync(() async {
+          await Future.delayed(const Duration(milliseconds: 1));
+        });
+      }
+
+      for (var i = 0; i < 5; i++) {
+        await tick(); // ~50ms fake time: scan clearly still running
+      }
+      expect(scanStarts.length, 1);
+
+      // Pull to refresh while the first scan is still running. The guard
+      // must make this a no-op: still exactly one scan.
+      await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+      await tester.pump(); // start the refresh gesture
+      for (var i = 0; i < 5; i++) {
+        await tick(); // ~100ms fake time total: still mid-first-scan
+      }
+      expect(scanStarts.length, 1,
+          reason: 'pull-to-refresh during a running scan started a second scan');
+
+      // Let the first scan finish, then refresh again: that one must run.
+      for (var i = 0; i < 80; i++) {
+        await tick();
+      }
+      await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+      await tester.pump();
+      for (var i = 0; i < 10; i++) {
+        await tick();
+      }
+      expect(scanStarts.length, greaterThanOrEqualTo(2),
+          reason: 'refresh after a finished scan must start a new scan');
+
+      // let the second scan finish so no timers are pending at test end
+      for (var i = 0; i < 80; i++) {
+        await tick();
+      }
+    });
+
+    testWidgets('pull-to-refresh retries after a scan without Wi-Fi',
+        (tester) async {
+      scanStarts.clear();
+      wifiIpLookup = () async {
+        scanStarts.add('wifi');
+        return null; // no Wi-Fi: scan stops immediately
+      };
+      pingImplementation = (ip) async => false;
+
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: DiscoverPage(
+          updateDevicesList: (devices, type) {},
+          devices: [],
+        ),
+      ));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.runAsync(() async {
+          await Future.delayed(const Duration(milliseconds: 20));
+        });
+      }
+      expect(scanStarts.length, 1);
+
+      // Wi-Fi is back; pull to refresh must retry the scan
+      wifiIpLookup = () async {
+        scanStarts.add('wifi');
+        return '192.168.17.42';
+      };
+      pingImplementation = (ip) async {
+        await Future.delayed(const Duration(milliseconds: 20));
+        return ip.endsWith('.7');
+      };
+      await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+      await tester.pump();
+      for (var i = 0;
+          i < 20 && scanStarts.length < 2;
+          i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.runAsync(() async {
+          await Future.delayed(const Duration(milliseconds: 20));
+        });
+      }
+      expect(scanStarts.length, greaterThanOrEqualTo(2),
+          reason: 'pull-to-refresh must retry after a no-Wi-Fi scan');
+
+      // let the retried scan run to completion so no timers are pending at
+      // test end (the fake ping delays are real async I/O)
+      for (var i = 0; i < 300; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.runAsync(() async {
+          await Future.delayed(const Duration(milliseconds: 10));
+        });
+      }
     });
 
     testWidgets('with a Wi-Fi IP: scans the subnet and shows found devices',
