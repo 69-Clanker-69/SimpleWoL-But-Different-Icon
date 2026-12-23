@@ -1,8 +1,5 @@
 name: Build Android
 on:
-  push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
   workflow_dispatch:
 
 jobs:
@@ -77,3 +74,25 @@ jobs:
         with:
           name: SimpleWOL-Release-APK
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      # Manual runs only. Creates the v<version> GitHub Release (tag taken
+      # from pubspec.yaml, without the +build number) and attaches the
+      # signed APK. Fails if the tag already exists.
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          VERSION=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml | head -1)
+          if [ -z "$VERSION" ]; then
+            echo "::error::Could not read a version like x.y.z from pubspec.yaml"
+            exit 1
+          fi
+          TAG="v$VERSION"
+          if git ls-remote --tags origin "refs/tags/$TAG" | grep -q .; then
+            echo "::error::Tag $TAG already exists - bump the version in pubspec.yaml before publishing"
+            exit 1
+          fi
+          gh release create "$TAG" build/app/outputs/flutter-apk/app-release.apk \
+            --title "$TAG" \
+            --notes "Release $TAG, built from commit ${GITHUB_SHA:0:7}. Signed with the repository release key."
