@@ -29,9 +29,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title),
-      ),
+      appBar: AppBar(title: Text(widget.title)),
       body: ListView(
         padding: AppConstants.screenPadding,
         children: [
@@ -42,9 +40,11 @@ class _SettingsPageState extends State<SettingsPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(AppLocalizations.of(context)!.settingsThemeSelectorTitle,
-                      style: Theme.of(context).textTheme.titleMedium),
-                  const ThemeSwitcher() //getThemeSelector()
+                  Text(
+                    AppLocalizations.of(context)!.settingsThemeSelectorTitle,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const ThemeSwitcher(), //getThemeSelector()
                 ],
               ),
 
@@ -63,33 +63,35 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
           TextTitle(
-              title: AppLocalizations.of(context)!.settingsAppDataTitle,
-              children: [
-                SpacedRow(
-                  children: [
-                    IconTextButton(
-                      text: AppLocalizations.of(context)!.settingsExport,
-                      icon: Icons.arrow_upward_outlined,
-                      onPressed: shareJsonFile,
-                    ),
-                    IconTextButton(
-                      text: AppLocalizations.of(context)!.settingsImport,
-                      icon: Icons.arrow_downward_outlined,
-                      onPressed: importJsonFile,
-                    ),
-                  ],
-                ),
-                Row(
-                  children: [
-                    IconTextButton(
-                        text: AppLocalizations.of(context)!.settingsReset,
-                        icon: Icons.delete_forever_outlined,
-                        onPressed: () {
-                          buildResetDialog(context);
-                        }),
-                  ],
-                ),
-              ]),
+            title: AppLocalizations.of(context)!.settingsAppDataTitle,
+            children: [
+              SpacedRow(
+                children: [
+                  IconTextButton(
+                    text: AppLocalizations.of(context)!.settingsExport,
+                    icon: Icons.arrow_upward_outlined,
+                    onPressed: shareJsonFile,
+                  ),
+                  IconTextButton(
+                    text: AppLocalizations.of(context)!.settingsImport,
+                    icon: Icons.arrow_downward_outlined,
+                    onPressed: importJsonFile,
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  IconTextButton(
+                    text: AppLocalizations.of(context)!.settingsReset,
+                    icon: Icons.delete_forever_outlined,
+                    onPressed: () {
+                      buildResetDialog(context);
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -98,24 +100,24 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<dynamic> buildResetDialog(BuildContext context) {
     return showDialog(
-        context: context,
-        builder: (BuildContext context) {
-          return customDualChoiceAlertdialog(
-              title: AppLocalizations.of(context)!.settingsReset,
-              icon: AppConstants.warningIcon,
-              iconColor: Theme.of(context).colorScheme.error,
-              child:
-                  Text(AppLocalizations.of(context)!.settingsResetDialogText),
-              leftText: AppLocalizations.of(context)!.cancel,
-              leftOnPressed: () => Navigator.pop(context),
-              rightText:
-                  AppLocalizations.of(context)!.settingsResetDialogButton,
-              rightOnPressed: () => {
-                    Navigator.pop(context),
-                    deviceStorage.deleteAllDevices(),
-                  },
-              rightColor: Theme.of(context).colorScheme.error);
-        });
+      context: context,
+      builder: (BuildContext context) {
+        return customDualChoiceAlertdialog(
+          title: AppLocalizations.of(context)!.settingsReset,
+          icon: AppConstants.warningIcon,
+          iconColor: Theme.of(context).colorScheme.error,
+          child: Text(AppLocalizations.of(context)!.settingsResetDialogText),
+          leftText: AppLocalizations.of(context)!.cancel,
+          leftOnPressed: () => Navigator.pop(context),
+          rightText: AppLocalizations.of(context)!.settingsResetDialogButton,
+          rightOnPressed: () => {
+            Navigator.pop(context),
+            deviceStorage.deleteAllDevices(),
+          },
+          rightColor: Theme.of(context).colorScheme.error,
+        );
+      },
+    );
   }
 
   // get the file form the user and show an alert dialog
@@ -126,19 +128,24 @@ class _SettingsPageState extends State<SettingsPage> {
       String fileExt = file.path.split('.').last;
       if (fileExt != 'json' && mounted) {
         showDialog(
-            context: context,
-            builder: (BuildContext context) {
-              return customDualChoiceAlertdialog(
-                title: AppLocalizations.of(context)!
-                    .settingsResetDialogWrongFormatTitle,
-                iconColor: Theme.of(context).colorScheme.error,
-                child: Text(AppLocalizations.of(context)!
-                    .settingsResetDialogWrongFormatText(fileExt)),
-                icon: AppConstants.warningIcon,
-                rightText: AppLocalizations.of(context)!.ok,
-                rightOnPressed: () => Navigator.pop(context),
-              );
-            });
+          context: context,
+          builder: (BuildContext context) {
+            return customDualChoiceAlertdialog(
+              title: AppLocalizations.of(
+                context,
+              )!.settingsResetDialogWrongFormatTitle,
+              iconColor: Theme.of(context).colorScheme.error,
+              child: Text(
+                AppLocalizations.of(
+                  context,
+                )!.settingsResetDialogWrongFormatText(fileExt),
+              ),
+              icon: AppConstants.warningIcon,
+              rightText: AppLocalizations.of(context)!.ok,
+              rightOnPressed: () => Navigator.pop(context),
+            );
+          },
+        );
         return;
       }
       try {
@@ -146,86 +153,105 @@ class _SettingsPageState extends State<SettingsPage> {
         // bad or half-valid file leaves the existing devices untouched.
         final fileContents = await file.readAsString();
         final jsonData = json.decode(fileContents) as List<dynamic>;
-        importedDevices =
-            jsonData.map((item) => StorageDevice.fromJson(item)).toList();
+        importedDevices = jsonData
+            .map((item) => StorageDevice.fromJson(item))
+            .toList();
       } on FileSystemException {
         if (mounted) {
           showDialog(
-              context: context,
-              builder: (BuildContext context) {
-                return customDualChoiceAlertdialog(
-                  title: AppLocalizations.of(context)!
-                      .settingsResetDialogWrongJsonFormatTitle,
-                  iconColor: Theme.of(context).colorScheme.error,
-                  child: Text(AppLocalizations.of(context)!
-                      .settingsResetDialogWrongJsonFormatText),
-                  icon: AppConstants.warningIcon,
-                  rightText: AppLocalizations.of(context)!.ok,
-                  rightOnPressed: () => Navigator.pop(context),
-                );
-              });
+            context: context,
+            builder: (BuildContext context) {
+              return customDualChoiceAlertdialog(
+                title: AppLocalizations.of(
+                  context,
+                )!.settingsResetDialogWrongJsonFormatTitle,
+                iconColor: Theme.of(context).colorScheme.error,
+                child: Text(
+                  AppLocalizations.of(
+                    context,
+                  )!.settingsResetDialogWrongJsonFormatText,
+                ),
+                icon: AppConstants.warningIcon,
+                rightText: AppLocalizations.of(context)!.ok,
+                rightOnPressed: () => Navigator.pop(context),
+              );
+            },
+          );
         }
         return;
       } on FormatException {
         if (mounted) {
           showDialog(
-              context: context,
-              builder: (BuildContext context) {
-                return customDualChoiceAlertdialog(
-                  title: AppLocalizations.of(context)!
-                      .settingsResetDialogWrongJsonFormatTitle,
-                  iconColor: Theme.of(context).colorScheme.error,
-                  child: Text(AppLocalizations.of(context)!
-                      .settingsResetDialogWrongJsonFormatText),
-                  icon: AppConstants.warningIcon,
-                  rightText: AppLocalizations.of(context)!.ok,
-                  rightOnPressed: () => Navigator.pop(context),
-                );
-              });
+            context: context,
+            builder: (BuildContext context) {
+              return customDualChoiceAlertdialog(
+                title: AppLocalizations.of(
+                  context,
+                )!.settingsResetDialogWrongJsonFormatTitle,
+                iconColor: Theme.of(context).colorScheme.error,
+                child: Text(
+                  AppLocalizations.of(
+                    context,
+                  )!.settingsResetDialogWrongJsonFormatText,
+                ),
+                icon: AppConstants.warningIcon,
+                rightText: AppLocalizations.of(context)!.ok,
+                rightOnPressed: () => Navigator.pop(context),
+              );
+            },
+          );
         }
         return;
       } on TypeError {
         if (mounted) {
           showDialog(
-              context: context,
-              builder: (BuildContext context) {
-                return customDualChoiceAlertdialog(
-                  title: AppLocalizations.of(context)!
-                      .settingsResetDialogWrongJsonFormatTitle,
-                  iconColor: Theme.of(context).colorScheme.error,
-                  child: Text(AppLocalizations.of(context)!
-                      .settingsResetDialogWrongJsonFormatText),
-                  icon: AppConstants.warningIcon,
-                  rightText: AppLocalizations.of(context)!.ok,
-                  rightOnPressed: () => Navigator.pop(context),
-                );
-              });
+            context: context,
+            builder: (BuildContext context) {
+              return customDualChoiceAlertdialog(
+                title: AppLocalizations.of(
+                  context,
+                )!.settingsResetDialogWrongJsonFormatTitle,
+                iconColor: Theme.of(context).colorScheme.error,
+                child: Text(
+                  AppLocalizations.of(
+                    context,
+                  )!.settingsResetDialogWrongJsonFormatText,
+                ),
+                icon: AppConstants.warningIcon,
+                rightText: AppLocalizations.of(context)!.ok,
+                rightOnPressed: () => Navigator.pop(context),
+              );
+            },
+          );
         }
         return;
       }
       if (mounted) {
         showDialog(
-            context: context,
-            builder: (BuildContext context) {
-              return customDualChoiceAlertdialog(
-                title: AppLocalizations.of(context)!.genericWarning,
-                icon: AppConstants.warningIcon,
-                iconColor: Theme.of(context).colorScheme.error,
-                child: Text(AppLocalizations.of(context)!
-                    .settingsResetDialogConfirmText),
-                leftText: AppLocalizations.of(context)!.cancel,
-                leftOnPressed: () => Navigator.pop(context),
-                rightText: AppLocalizations.of(context)!
-                    .settingsResetDialogConfirmButton,
-                rightOnPressed: () async {
-                  // saving already overwrites devices.json completely, so
-                  // deleting the file first is not needed and racing the
-                  // two operations could lose it.
-                  await deviceStorage.saveDevices(importedDevices);
-                  if (context.mounted) Navigator.pop(context);
-                },
-              );
-            });
+          context: context,
+          builder: (BuildContext context) {
+            return customDualChoiceAlertdialog(
+              title: AppLocalizations.of(context)!.genericWarning,
+              icon: AppConstants.warningIcon,
+              iconColor: Theme.of(context).colorScheme.error,
+              child: Text(
+                AppLocalizations.of(context)!.settingsResetDialogConfirmText,
+              ),
+              leftText: AppLocalizations.of(context)!.cancel,
+              leftOnPressed: () => Navigator.pop(context),
+              rightText: AppLocalizations.of(
+                context,
+              )!.settingsResetDialogConfirmButton,
+              rightOnPressed: () async {
+                // saving already overwrites devices.json completely, so
+                // deleting the file first is not needed and racing the
+                // two operations could lose it.
+                await deviceStorage.saveDevices(importedDevices);
+                if (context.mounted) Navigator.pop(context);
+              },
+            );
+          },
+        );
       }
     }
   }

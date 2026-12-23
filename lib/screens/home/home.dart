@@ -16,13 +16,14 @@ import '../../widgets/universal_ui_components.dart';
 enum SortingOrder { alphabetical, recently, type }
 
 class HomePage extends StatefulWidget {
-  HomePage(
-      {super.key,
-      required this.title,
-      required this.onSelectedMenuChange,
-      required this.selectedMenu,
-      required this.onSelectedDeviceTypesChange,
-      required this.deviceTypesValues});
+  HomePage({
+    super.key,
+    required this.title,
+    required this.onSelectedMenuChange,
+    required this.selectedMenu,
+    required this.onSelectedDeviceTypesChange,
+    required this.deviceTypesValues,
+  });
 
   final String title;
 
@@ -124,8 +125,10 @@ class _HomePageState extends State<HomePage> {
     switch (selectedMenu) {
       case SortingOrder.alphabetical:
         setState(() {
-          _devices.sort((a, b) =>
-              a.hostName.toLowerCase().compareTo(b.hostName.toLowerCase()));
+          _devices.sort(
+            (a, b) =>
+                a.hostName.toLowerCase().compareTo(b.hostName.toLowerCase()),
+          );
         });
         break;
       case SortingOrder.recently:
@@ -135,9 +138,11 @@ class _HomePageState extends State<HomePage> {
         break;
       case SortingOrder.type:
         setState(() {
-          _devices.sort((a, b) => a.deviceType == null
-              ? -1
-              : a.deviceType!.compareTo(b.deviceType ?? ''));
+          _devices.sort(
+            (a, b) => a.deviceType == null
+                ? -1
+                : a.deviceType!.compareTo(b.deviceType ?? ''),
+          );
         });
         break;
     }
@@ -148,9 +153,11 @@ class _HomePageState extends State<HomePage> {
   void _pingDevices() {
     checkAllDevicesStatus();
     _pingDevicesTimer = Timer.periodic(
-        const Duration(seconds: AppConstants.homePingInterval), (timer) {
-      checkAllDevicesStatus();
-    });
+      const Duration(seconds: AppConstants.homePingInterval),
+      (timer) {
+        checkAllDevicesStatus();
+      },
+    );
   }
 
   /// updates the status of all devices in [_devices]
@@ -180,14 +187,14 @@ class _HomePageState extends State<HomePage> {
         leading: PopupMenuButton<SortingOrder>(
           icon: AppConstants.sort,
           shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(
-              Radius.circular(10.0),
-            ),
+            borderRadius: BorderRadius.all(Radius.circular(10.0)),
           ),
           // The menu should appear below the button. The offset is dependent of the selected menu item so the offset is calculated dependent of
           // the current selected menu item.
-          offset: Offset(0,
-              00 + 50.0 * (SortingOrder.values[selectedMenu.index].index + 1)),
+          offset: Offset(
+            0,
+            00 + 50.0 * (SortingOrder.values[selectedMenu.index].index + 1),
+          ),
           initialValue: selectedMenu,
           // Callback that sets the selected popup menu item.
           onSelected: (SortingOrder item) {
@@ -214,23 +221,25 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
       floatingActionButton: ActionButton(
-          onPressed: () async {
-            final newDevice = await Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => DiscoverPage(
-                        updateDevicesList: updateDevicesList,
-                        devices: _devicesRaw,
-                      )),
-            );
-            if (newDevice != null) {
-              setState(() {
-                _devicesRaw.add(newDevice);
-              });
-            }
-          },
-          text: AppLocalizations.of(context)!.homeAddDeviceButton,
-          icon: AppConstants.add),
+        onPressed: () async {
+          final newDevice = await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => DiscoverPage(
+                updateDevicesList: updateDevicesList,
+                devices: _devicesRaw,
+              ),
+            ),
+          );
+          if (newDevice != null) {
+            setState(() {
+              _devicesRaw.add(newDevice);
+            });
+          }
+        },
+        text: AppLocalizations.of(context)!.homeAddDeviceButton,
+        icon: AppConstants.add,
+      ),
       body: buildListview(),
     );
   }
@@ -239,14 +248,15 @@ class _HomePageState extends State<HomePage> {
   /// [devices] is the list of devices
   /// [deviceId] is the changed device id. This devices gets pinged additionally to the background timer to get the current status.
   /// If it is set to null, no device gets pinged (e.g. if device gets deleted, this devices doesn't need to get pinged)
-void updateDevicesList(List<StorageDevice> devices, String? deviceId) {
-  setState(() {
+  void updateDevicesList(List<StorageDevice> devices, String? deviceId) {
+    setState(() {
       _devicesRaw = devices;
       filterDevicesByType();
       sortDevices();
       if (deviceId != null) {
-        StorageDevice device =
-            devices.firstWhere((element) => element.id == deviceId);
+        StorageDevice device = devices.firstWhere(
+          (element) => element.id == deviceId,
+        );
         // set online state to null because online state is not known yet
         device.isOnline = null;
         checkDeviceStatus(device);
@@ -269,12 +279,7 @@ void updateDevicesList(List<StorageDevice> devices, String? deviceId) {
         children: [
           TextTitle(
             title: AppLocalizations.of(context)!.homeFilterDevicesTitle,
-            children: [
-              SizedBox(
-                height: 50,
-                child: filterDevicesChipsV2(),
-              ),
-            ],
+            children: [SizedBox(height: 50, child: filterDevicesChipsV2())],
           ),
           TextTitle(
             title: AppLocalizations.of(context)!.homeDeviceListTitle,
@@ -287,80 +292,78 @@ void updateDevicesList(List<StorageDevice> devices, String? deviceId) {
 
   /// returns a List of Chips for filtering devices
   ListView filterDevicesChipsV2() {
-    List<CustomChoiceChip<String>> chipsDeviceTypes =
-        AppConstants().getChipsDeviceTypes(context: context);
+    List<CustomChoiceChip<String>> chipsDeviceTypes = AppConstants()
+        .getChipsDeviceTypes(context: context);
     return ListView(
       primary: true,
       shrinkWrap: true,
       scrollDirection: Axis.horizontal,
       children: [
         Wrap(
-            spacing: 5.0,
-            children: List<Widget>.generate(chipsDeviceTypes.length, (index) {
-              String? label = chipsDeviceTypes[index].label;
-              IconData? icon = chipsDeviceTypes[index].icon;
-              return ActionChip(
-                avatar: Icon(icon),
-                label: Row(
-                  children: [
-                    if (label != null) Text(label),
-                  ],
-                ),
-                backgroundColor: deviceTypesValues[index]
+          spacing: 5.0,
+          children: List<Widget>.generate(chipsDeviceTypes.length, (index) {
+            String? label = chipsDeviceTypes[index].label;
+            IconData? icon = chipsDeviceTypes[index].icon;
+            return ActionChip(
+              avatar: Icon(icon),
+              label: Row(children: [if (label != null) Text(label)]),
+              backgroundColor: deviceTypesValues[index]
+                  ? Theme.of(context).colorScheme.secondaryContainer
+                  : Theme.of(context).colorScheme.surface,
+              side: BorderSide(
+                color: deviceTypesValues[index]
                     ? Theme.of(context).colorScheme.secondaryContainer
-                    : Theme.of(context).colorScheme.surface,
-                side: BorderSide(
-                  color: deviceTypesValues[index]
-                      ? Theme.of(context).colorScheme.secondaryContainer
-                      : Theme.of(context).colorScheme.secondary,
-                  width: 1.0,
-                ),
-                // selected: mode == chipsTheme[index].value,
-                onPressed: () {
-                  setState(() {
-                    deviceTypesValues[index] = !deviceTypesValues[index];
-                    filterDevicesByType();
-                  });
-                },
-              );
-            })),
+                    : Theme.of(context).colorScheme.secondary,
+                width: 1.0,
+              ),
+              // selected: mode == chipsTheme[index].value,
+              onPressed: () {
+                setState(() {
+                  deviceTypesValues[index] = !deviceTypesValues[index];
+                  filterDevicesByType();
+                });
+              },
+            );
+          }),
+        ),
       ],
     );
   }
 
   /// returns a List of Chips for filtering devices
   ListView filterDevicesChipsV1() {
-    List<CustomChoiceChip<String>> chipsDeviceTypes =
-        AppConstants().getChipsDeviceTypes(context: context);
+    List<CustomChoiceChip<String>> chipsDeviceTypes = AppConstants()
+        .getChipsDeviceTypes(context: context);
     return ListView(
       primary: true,
       shrinkWrap: true,
       scrollDirection: Axis.horizontal,
       children: [
         Wrap(
-            spacing: 5.0,
-            children: List<Widget>.generate(chipsDeviceTypes.length, (index) {
-              String? label = chipsDeviceTypes[index].label;
-              IconData? icon = chipsDeviceTypes[index].icon;
-              return ChoiceChip(
-                label: IntrinsicWidth(
-                  child: Row(
-                    children: [
-                      if (label != null) Text(label),
-                      if (icon != null) const SizedBox(width: 10.0),
-                      if (icon != null) Icon(icon),
-                    ],
-                  ),
+          spacing: 5.0,
+          children: List<Widget>.generate(chipsDeviceTypes.length, (index) {
+            String? label = chipsDeviceTypes[index].label;
+            IconData? icon = chipsDeviceTypes[index].icon;
+            return ChoiceChip(
+              label: IntrinsicWidth(
+                child: Row(
+                  children: [
+                    if (label != null) Text(label),
+                    if (icon != null) const SizedBox(width: 10.0),
+                    if (icon != null) Icon(icon),
+                  ],
                 ),
-                selected: deviceTypesValues[index],
-                onSelected: (bool selected) {
-                  setState(() {
-                    deviceTypesValues[index] = selected;
-                    filterDevicesByType();
-                  });
-                },
-              );
-            })),
+              ),
+              selected: deviceTypesValues[index],
+              onSelected: (bool selected) {
+                setState(() {
+                  deviceTypesValues[index] = selected;
+                  filterDevicesByType();
+                });
+              },
+            );
+          }),
+        ),
       ],
     );
   }
@@ -368,41 +371,41 @@ void updateDevicesList(List<StorageDevice> devices, String? deviceId) {
   /// returns the list of devices
   Widget buildDeviceList() {
     return _isLoading
-        ? const Center(
-            child: CircularProgressIndicator(),
-          )
+        ? const Center(child: CircularProgressIndicator())
         : _devices.isEmpty
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_loadError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(
-                        AppLocalizations.of(context)!
-                            .homeDevicesFileDamaged,
-                        style: TextStyle(
-                            color: Theme.of(context).colorScheme.error),
-                      ),
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_loadError != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    AppLocalizations.of(context)!.homeDevicesFileDamaged,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
                     ),
-                  Text(AppLocalizations.of(context)!.homeNoDevices,
-                      style: Theme.of(context).textTheme.bodyMedium),
-                ],
-              )
-            : ListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _devices.length,
-                itemBuilder: (context, index) {
-                  final device = _devices[index];
-                  return buildDevice(device);
-                },
-              );
+                  ),
+                ),
+              Text(
+                AppLocalizations.of(context)!.homeNoDevices,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          )
+        : ListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _devices.length,
+            itemBuilder: (context, index) {
+              final device = _devices[index];
+              return buildDevice(device);
+            },
+          );
   }
 
   /// returns a single device card
-Widget buildDevice(StorageDevice device) {
-  String title;
+  Widget buildDevice(StorageDevice device) {
+    String title;
     String? subtitle;
     if (device.hostName != "") {
       title = device.hostName;
@@ -422,8 +425,8 @@ Widget buildDevice(StorageDevice device) {
   }
 
   /// shows the alert dialog for waking and editing the device
-void showDeviceOptionsDialog({required StorageDevice device}) {
-  String title = "", subtitle1 = "", subtitle2 = "";
+  void showDeviceOptionsDialog({required StorageDevice device}) {
+    String title = "", subtitle1 = "", subtitle2 = "";
     if (device.hostName != "") {
       title = device.hostName;
       subtitle1 = "${AppConstants.ipText}: ${device.ipAddress}";
@@ -433,64 +436,70 @@ void showDeviceOptionsDialog({required StorageDevice device}) {
       subtitle1 = "${AppConstants.macText}: ${device.macAddress}";
     }
     showDialog(
-        context: context,
-        builder: (BuildContext context) {
-          return deviceInfoDialog(
-              device: device,
-              title: title,
-              subtitle1: subtitle1,
-              subtitle2: subtitle2);
-        });
+      context: context,
+      builder: (BuildContext context) {
+        return deviceInfoDialog(
+          device: device,
+          title: title,
+          subtitle1: subtitle1,
+          subtitle2: subtitle2,
+        );
+      },
+    );
   }
 
   /// returns the actual alert dialog for waking and editing the device
-  Widget deviceInfoDialog(
-      {required StorageDevice device,
-      required String title,
-      required String subtitle1,
-      required String subtitle2}) {
+  Widget deviceInfoDialog({
+    required StorageDevice device,
+    required String title,
+    required String subtitle1,
+    required String subtitle2,
+  }) {
     return customDualChoiceAlertdialog(
-        title: title != "" ? title : null,
-        child: (subtitle1 != "" || subtitle2 != "" || device.isOnline != null)
-            ? Column(
-                children: [
-                  if (device.isOnline != null)
-                    Text(
-                        device.isOnline!
-                            ? AppLocalizations.of(context)!.homeDeviceCardOnline
-                            : AppLocalizations.of(context)!
-                                .homeDeviceCardOffline,
-                        style: TextStyle(
-                            color: device.isOnline!
-                                ? AppConstants.successMessageColor
-                                : Theme.of(context).colorScheme.error)),
-                  if (subtitle1 != "") Text(subtitle1),
-                  if (subtitle2 != "") Text(subtitle2),
-                ],
-              )
-            : null,
-        icon: getIcon(device.deviceType),
-        iconColor: device.isOnline != null
-            ? device.isOnline!
+      title: title != "" ? title : null,
+      child: (subtitle1 != "" || subtitle2 != "" || device.isOnline != null)
+          ? Column(
+              children: [
+                if (device.isOnline != null)
+                  Text(
+                    device.isOnline!
+                        ? AppLocalizations.of(context)!.homeDeviceCardOnline
+                        : AppLocalizations.of(context)!.homeDeviceCardOffline,
+                    style: TextStyle(
+                      color: device.isOnline!
+                          ? AppConstants.successMessageColor
+                          : Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                if (subtitle1 != "") Text(subtitle1),
+                if (subtitle2 != "") Text(subtitle2),
+              ],
+            )
+          : null,
+      icon: getIcon(device.deviceType),
+      iconColor: device.isOnline != null
+          ? device.isOnline!
                 ? AppConstants.successMessageColor
                 : Theme.of(context).colorScheme.error
-            : null,
-        leftText: AppLocalizations.of(context)!.homeDeviceCardWakeButton,
-        rightText: AppLocalizations.of(context)!.homeDeviceCardEditButton,
-        leftIcon: AppConstants.wakeUp,
-        rightIcon: AppConstants.edit,
-        leftOnPressed: () => {Navigator.pop(context), showWakeUpDialog(device)},
-        rightOnPressed: () => {
-              Navigator.of(context).pop(),
-              showCustomBottomSheet(
-                  context: context,
-                  formPage: EditDeviceFormPage(
-                      title: AppLocalizations.of(context)!
-                          .homeEditDeviceAlertTitle,
-                      device: device,
-                      devices: _devicesRaw,
-                      onSubmitDeviceCallback: updateDevicesList))
-            });
+          : null,
+      leftText: AppLocalizations.of(context)!.homeDeviceCardWakeButton,
+      rightText: AppLocalizations.of(context)!.homeDeviceCardEditButton,
+      leftIcon: AppConstants.wakeUp,
+      rightIcon: AppConstants.edit,
+      leftOnPressed: () => {Navigator.pop(context), showWakeUpDialog(device)},
+      rightOnPressed: () => {
+        Navigator.of(context).pop(),
+        showCustomBottomSheet(
+          context: context,
+          formPage: EditDeviceFormPage(
+            title: AppLocalizations.of(context)!.homeEditDeviceAlertTitle,
+            device: device,
+            devices: _devicesRaw,
+            onSubmitDeviceCallback: updateDevicesList,
+          ),
+        ),
+      },
+    );
   }
 
   /// shows the Alert Dialog for waking the device.
@@ -500,68 +509,67 @@ void showDeviceOptionsDialog({required StorageDevice device}) {
     // (rotation, theme change) and a stream created inside it would send
     // the wake packets again on every rebuild.
     final stream = sendWolAndGetMessages(
-        context: context, device: device.toNetworkDevice());
+      context: context,
+      device: device.toNetworkDevice(),
+    );
     return showDialog(
-        context: context,
-        builder: (context) {
-          return StreamBuilder<List<Message>>(
-              stream: stream,
-              builder: (BuildContext context,
-                  AsyncSnapshot<List<Message>> snapshot) {
-                // set color, text and icon of dialog box according to the arrived messages
-                Color? color;
-                String rightText = AppLocalizations.of(context)!.cancel;
-                IconData? rightIcon = AppConstants.denyIcon;
-                if (snapshot.hasData &&
-                    snapshot.data!.last.type == MsgType.online) {
-                  color = AppConstants.successMessageColor;
-                  rightText = AppLocalizations.of(context)!.done;
-                  rightIcon = AppConstants.checkIcon;
-                }
+      context: context,
+      builder: (context) {
+        return StreamBuilder<List<Message>>(
+          stream: stream,
+          builder: (BuildContext context, AsyncSnapshot<List<Message>> snapshot) {
+            // set color, text and icon of dialog box according to the arrived messages
+            Color? color;
+            String rightText = AppLocalizations.of(context)!.cancel;
+            IconData? rightIcon = AppConstants.denyIcon;
+            if (snapshot.hasData &&
+                snapshot.data!.last.type == MsgType.online) {
+              color = AppConstants.successMessageColor;
+              rightText = AppLocalizations.of(context)!.done;
+              rightIcon = AppConstants.checkIcon;
+            }
 
-                if (snapshot.hasData &&
-                    snapshot.data!.last.type == MsgType.error) {
-                  color = Theme.of(context).colorScheme.error;
-                  rightText = AppLocalizations.of(context)!.ok;
-                  rightIcon = null;
-                }
+            if (snapshot.hasData && snapshot.data!.last.type == MsgType.error) {
+              color = Theme.of(context).colorScheme.error;
+              rightText = AppLocalizations.of(context)!.ok;
+              rightIcon = null;
+            }
 
-                return customDualChoiceAlertdialog(
-                  title: AppLocalizations.of(context)!.homeWolCardTitle,
-                  child: snapshot.hasData
-                      ? SizedBox(
-                          width: 200,
-                          child: ListView.separated(
-                            separatorBuilder: (context, index) =>
-                                const Divider(),
-                            shrinkWrap: true,
-                            itemCount: snapshot.data!.length,
-                            itemBuilder: (context, index) {
-                              final Message message = snapshot.data![index];
-                              return Text(
-                                message.text,
-                                style: TextStyle(
-                                  color: (message.type == MsgType.error)
-                                      ? Theme.of(context).colorScheme.error
-                                      : (message.type == MsgType.check ||
-                                              message.type == MsgType.online)
-                                          ? AppConstants.successMessageColor
-                                          : null,
-                                ),
-                              );
-                            },
-                          ),
-                        )
-                      : const Center(
-                          child: CircularProgressIndicator(),
-                        ),
-                  icon: AppConstants.wakeUp,
-                  iconColor: color,
-                  rightText: rightText,
-                  rightIcon: rightIcon,
-                  rightOnPressed: () => {Navigator.of(context).pop()},
-                );
-              });
-        });
+            return customDualChoiceAlertdialog(
+              title: AppLocalizations.of(context)!.homeWolCardTitle,
+              child: snapshot.hasData
+                  ? SizedBox(
+                      width: 200,
+                      child: ListView.separated(
+                        separatorBuilder: (context, index) => const Divider(),
+                        shrinkWrap: true,
+                        itemCount: snapshot.data!.length,
+                        itemBuilder: (context, index) {
+                          final Message message = snapshot.data![index];
+                          return Text(
+                            message.text,
+                            style: TextStyle(
+                              color: (message.type == MsgType.error)
+                                  ? Theme.of(context).colorScheme.error
+                                  : (message.type == MsgType.check ||
+                                        message.type == MsgType.online)
+                                  ? AppConstants.successMessageColor
+                                  : null,
+                            ),
+                          );
+                        },
+                      ),
+                    )
+                  : const Center(child: CircularProgressIndicator()),
+              icon: AppConstants.wakeUp,
+              iconColor: color,
+              rightText: rightText,
+              rightIcon: rightIcon,
+              rightOnPressed: () => {Navigator.of(context).pop()},
+            );
+          },
+        );
+      },
+    );
   }
 }

@@ -74,41 +74,50 @@ void main() {
     });
 
     test('damaged JSON is backed up and reported', () async {
-      await File('${tempDir.path}/devices.json')
-          .writeAsString('{not json at all');
+      await File(
+        '${tempDir.path}/devices.json',
+      ).writeAsString('{not json at all');
 
       final loaded = await storage.loadDevices();
 
       expect(loaded, isEmpty);
       expect(storage.lastLoadErrors, isNotEmpty);
-      final backups =
-          tempDir.listSync().where((f) => f.path.endsWith('.bak')).toList();
+      final backups = tempDir
+          .listSync()
+          .where((f) => f.path.endsWith('.bak'))
+          .toList();
       expect(backups.length, 1);
       expect(File(backups.single.path).readAsStringSync(), '{not json at all');
     });
 
-    test('valid JSON with wrong field types is backed up and reported',
-        () async {
-      await File('${tempDir.path}/devices.json').writeAsString(jsonEncode([
-        {
-          'id': 42, // wrong type: id must be String
-          'hostName': 'nas',
-          'ipAddress': '192.168.1.10',
-          'macAddress': 'AA:BB:CC:DD:EE:FF',
-          'wolPort': 9,
-          'deviceType': 'server',
-          'modified': '2026-01-01T10:00:00.000',
-        }
-      ]));
+    test(
+      'valid JSON with wrong field types is backed up and reported',
+      () async {
+        await File('${tempDir.path}/devices.json').writeAsString(
+          jsonEncode([
+            {
+              'id': 42, // wrong type: id must be String
+              'hostName': 'nas',
+              'ipAddress': '192.168.1.10',
+              'macAddress': 'AA:BB:CC:DD:EE:FF',
+              'wolPort': 9,
+              'deviceType': 'server',
+              'modified': '2026-01-01T10:00:00.000',
+            },
+          ]),
+        );
 
-      final loaded = await storage.loadDevices();
+        final loaded = await storage.loadDevices();
 
-      expect(loaded, isEmpty);
-      expect(storage.lastLoadErrors, isNotEmpty);
-      final backups =
-          tempDir.listSync().where((f) => f.path.endsWith('.bak')).toList();
-      expect(backups.length, 1);
-    });
+        expect(loaded, isEmpty);
+        expect(storage.lastLoadErrors, isNotEmpty);
+        final backups = tempDir
+            .listSync()
+            .where((f) => f.path.endsWith('.bak'))
+            .toList();
+        expect(backups.length, 1);
+      },
+    );
 
     test('second damaged load makes a second, different backup', () async {
       final file = File('${tempDir.path}/devices.json');
@@ -118,8 +127,10 @@ void main() {
       await file.writeAsString('also broken');
       await storage.loadDevices();
 
-      final backups =
-          tempDir.listSync().where((f) => f.path.endsWith('.bak')).toList();
+      final backups = tempDir
+          .listSync()
+          .where((f) => f.path.endsWith('.bak'))
+          .toList();
       expect(backups.length, 2);
       expect(backups.map((f) => f.path).toSet().length, 2);
     });
@@ -143,8 +154,7 @@ void main() {
 
     Future<List<StorageDevice>> readFile(WidgetTester tester) async {
       return (await tester.runAsync(() async {
-        final raw =
-            await File('${tempDir.path}/devices.json').readAsString();
+        final raw = await File('${tempDir.path}/devices.json').readAsString();
         return (jsonDecode(raw) as List)
             .map((e) => StorageDevice.fromJson(e as Map<String, dynamic>))
             .toList();
@@ -164,8 +174,9 @@ void main() {
       }
     }
 
-    testWidgets('add, edit and delete with a filter on keep hidden devices',
-        (tester) async {
+    testWidgets('add, edit and delete with a filter on keep hidden devices', (
+      tester,
+    ) async {
       // testWidgets runs in a fake-async zone, so all real file I/O must go
       // through tester.runAsync or it hangs forever.
       await tester.runAsync(() async {
@@ -181,18 +192,20 @@ void main() {
       final filters = List<bool>.filled(chips.length, false);
       filters[chips.indexWhere((c) => c.value == 'laptop')] = true;
 
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: HomePage(
-          title: 'Home',
-          onSelectedMenuChange: (_) {},
-          selectedMenu: SortingOrder.alphabetical,
-          onSelectedDeviceTypesChange: (_) {},
-          deviceTypesValues: filters,
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: HomePage(
+            title: 'Home',
+            onSelectedMenuChange: (_) {},
+            selectedMenu: SortingOrder.alphabetical,
+            onSelectedDeviceTypesChange: (_) {},
+            deviceTypesValues: filters,
+          ),
         ),
-      ));
+      );
       await pumpUntilFound(tester, 'worklap');
 
       // the hidden server must not be shown
@@ -219,14 +232,21 @@ void main() {
       // --- edit the visible device through the real form ---
       await tester.tap(find.text('worklap'));
       await settle();
-      await tester.tap(find.text(AppLocalizations.of(
-              tester.element(find.byType(HomePage)))!
-          .homeDeviceCardEditButton));
+      await tester.tap(
+        find.text(
+          AppLocalizations.of(
+            tester.element(find.byType(HomePage)),
+          )!.homeDeviceCardEditButton,
+        ),
+      );
       await settle();
 
       // the edit bottom sheet must have opened
-      expect(find.byType(TextFormField), findsWidgets,
-          reason: 'edit bottom sheet did not open');
+      expect(
+        find.byType(TextFormField),
+        findsWidgets,
+        reason: 'edit bottom sheet did not open',
+      );
 
       // change the name field to prove the edit round-trips
       final nameField = find.byType(TextFormField).first;
@@ -234,31 +254,45 @@ void main() {
 
       // the apply button is at the bottom of a scrollable sheet: make sure
       // it is on screen before tapping, or the tap silently misses
-      await tester.scrollUntilVisible(find.byIcon(AppConstants.formIcon),
-          200, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(
+        find.byIcon(AppConstants.formIcon),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.byIcon(AppConstants.formIcon));
       await settleIo();
 
       var onDisk = await readFile(tester);
       expect(onDisk.length, 2, reason: 'hidden server was dropped on edit');
       expect(onDisk.map((d) => d.id).toSet(), {'s1', 'l1'});
-      expect(
-          onDisk.firstWhere((d) => d.id == 'l1').hostName, 'worklap-edited');
+      expect(onDisk.firstWhere((d) => d.id == 'l1').hostName, 'worklap-edited');
 
       // --- delete the visible device ---
       await tester.tap(find.text('worklap-edited'));
       await settle();
-      await tester.tap(find.text(AppLocalizations.of(
-              tester.element(find.byType(HomePage)))!
-          .homeDeviceCardEditButton));
+      await tester.tap(
+        find.text(
+          AppLocalizations.of(
+            tester.element(find.byType(HomePage)),
+          )!.homeDeviceCardEditButton,
+        ),
+      );
       await settle();
-      await tester.tap(find.text(AppLocalizations.of(
-              tester.element(find.byType(HomePage)))!
-          .formDeleteAlertTitle));
+      await tester.tap(
+        find.text(
+          AppLocalizations.of(
+            tester.element(find.byType(HomePage)),
+          )!.formDeleteAlertTitle,
+        ),
+      );
       await settleIo();
-      await tester.tap(find.text(AppLocalizations.of(
-              tester.element(find.byType(HomePage)))!
-          .formDeleteAlertDelete));
+      await tester.tap(
+        find.text(
+          AppLocalizations.of(
+            tester.element(find.byType(HomePage)),
+          )!.formDeleteAlertDelete,
+        ),
+      );
       await settleIo();
 
       onDisk = await readFile(tester);
@@ -283,8 +317,7 @@ void main() {
 
     Future<List<StorageDevice>> readFile(WidgetTester tester) async {
       return (await tester.runAsync(() async {
-        final raw =
-            await File('${tempDir.path}/devices.json').readAsString();
+        final raw = await File('${tempDir.path}/devices.json').readAsString();
         return (jsonDecode(raw) as List)
             .map((e) => StorageDevice.fromJson(e as Map<String, dynamic>))
             .toList();
@@ -311,132 +344,163 @@ void main() {
     }
 
     testWidgets(
-        'saving with a non-number port (7x set directly on the controller) does not crash and saves the device',
-        (tester) async {
-      await tester.runAsync(() async {
-        await DeviceStorage().saveDevices([
-          device('l1', 'worklap', '192.168.1.51', type: 'laptop'),
-        ]);
-      });
+      'saving with a non-number port (7x set directly on the controller) does not crash and saves the device',
+      (tester) async {
+        await tester.runAsync(() async {
+          await DeviceStorage().saveDevices([
+            device('l1', 'worklap', '192.168.1.51', type: 'laptop'),
+          ]);
+        });
 
-      final chips = AppConstants().getChipsDeviceTypes();
-      final filters = List<bool>.filled(chips.length, false);
-      filters[chips.indexWhere((c) => c.value == 'laptop')] = true;
+        final chips = AppConstants().getChipsDeviceTypes();
+        final filters = List<bool>.filled(chips.length, false);
+        filters[chips.indexWhere((c) => c.value == 'laptop')] = true;
 
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: HomePage(
-          title: 'Home',
-          onSelectedMenuChange: (_) {},
-          selectedMenu: SortingOrder.alphabetical,
-          onSelectedDeviceTypesChange: (_) {},
-          deviceTypesValues: filters,
-        ),
-      ));
-      await pumpUntilFound(tester, 'worklap');
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: HomePage(
+              title: 'Home',
+              onSelectedMenuChange: (_) {},
+              selectedMenu: SortingOrder.alphabetical,
+              onSelectedDeviceTypesChange: (_) {},
+              deviceTypesValues: filters,
+            ),
+          ),
+        );
+        await pumpUntilFound(tester, 'worklap');
 
-      Future<void> settle() async {
-        for (var i = 0; i < 20; i++) {
-          await tester.pump(const Duration(milliseconds: 50));
+        Future<void> settle() async {
+          for (var i = 0; i < 20; i++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
         }
-      }
 
-      // open the edit sheet
-      await tester.tap(find.text('worklap'));
-      await settle();
-      await tester.tap(find.text(AppLocalizations.of(
-              tester.element(find.byType(HomePage)))!
-          .homeDeviceCardEditButton));
-      await settle();
-      expect(find.byType(TextFormField), findsWidgets,
-          reason: 'edit bottom sheet did not open');
+        // open the edit sheet
+        await tester.tap(find.text('worklap'));
+        await settle();
+        await tester.tap(
+          find.text(
+            AppLocalizations.of(
+              tester.element(find.byType(HomePage)),
+            )!.homeDeviceCardEditButton,
+          ),
+        );
+        await settle();
+        expect(
+          find.byType(TextFormField),
+          findsWidgets,
+          reason: 'edit bottom sheet did not open',
+        );
 
-      // The formatter keeps the field digits-only, but the controller can
-      // still hold non-number text (paste, programmatic set, or data from
-      // an older app version). The old int.parse threw on "7x" and the
-      // device was not saved. The text is set on the controller directly so
-      // this exercises the crash path itself, not just the formatter.
-      final portField = find.byType(TextFormField).last;
-      tester.widget<TextFormField>(portField).controller!.text = '7x';
-      await settle();
+        // The formatter keeps the field digits-only, but the controller can
+        // still hold non-number text (paste, programmatic set, or data from
+        // an older app version). The old int.parse threw on "7x" and the
+        // device was not saved. The text is set on the controller directly so
+        // this exercises the crash path itself, not just the formatter.
+        final portField = find.byType(TextFormField).last;
+        tester.widget<TextFormField>(portField).controller!.text = '7x';
+        await settle();
 
-      // apply -> validation dialog appears because port is out of range
-      await tester.scrollUntilVisible(find.byIcon(AppConstants.formIcon),
-          200, scrollable: find.byType(Scrollable).first);
-      await tester.tap(find.byIcon(AppConstants.formIcon));
-      await settle();
+        // apply -> validation dialog appears because port is out of range
+        await tester.scrollUntilVisible(
+          find.byIcon(AppConstants.formIcon),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(find.byIcon(AppConstants.formIcon));
+        await settle();
 
-      // dialog must be showing the port error
-      expect(find.text(AppLocalizations.of(
-              tester.element(find.byType(HomePage)))!
-          .formErrorMessagePort), findsOneWidget,
-          reason: 'expected the port error in the save-with-errors dialog');
+        // dialog must be showing the port error
+        expect(
+          find.text(
+            AppLocalizations.of(
+              tester.element(find.byType(HomePage)),
+            )!.formErrorMessagePort,
+          ),
+          findsOneWidget,
+          reason: 'expected the port error in the save-with-errors dialog',
+        );
 
-      // choose "Save with errors" -> must save the device and must not
-      // crash. "7x" fails int.tryParse, so wolPort is saved as null.
-      await tester.tap(find.text(AppLocalizations.of(
-              tester.element(find.byType(HomePage)))!
-          .saveWithError));
-      await settleIo(tester);
+        // choose "Save with errors" -> must save the device and must not
+        // crash. "7x" fails int.tryParse, so wolPort is saved as null.
+        await tester.tap(
+          find.text(
+            AppLocalizations.of(
+              tester.element(find.byType(HomePage)),
+            )!.saveWithError,
+          ),
+        );
+        await settleIo(tester);
 
-      final onDisk = await readFile(tester);
-      expect(onDisk.length, 1, reason: 'device was lost on save-with-errors');
-      expect(onDisk.single.id, 'l1');
-    });
+        final onDisk = await readFile(tester);
+        expect(onDisk.length, 1, reason: 'device was lost on save-with-errors');
+        expect(onDisk.single.id, 'l1');
+      },
+    );
 
     testWidgets(
-        'the digits-only formatter strips letters from the port field',
-        (tester) async {
-      await tester.runAsync(() async {
-        await DeviceStorage().saveDevices([
-          device('l1', 'worklap', '192.168.1.51', type: 'laptop'),
-        ]);
-      });
+      'the digits-only formatter strips letters from the port field',
+      (tester) async {
+        await tester.runAsync(() async {
+          await DeviceStorage().saveDevices([
+            device('l1', 'worklap', '192.168.1.51', type: 'laptop'),
+          ]);
+        });
 
-      final chips = AppConstants().getChipsDeviceTypes();
-      final filters = List<bool>.filled(chips.length, false);
-      filters[chips.indexWhere((c) => c.value == 'laptop')] = true;
+        final chips = AppConstants().getChipsDeviceTypes();
+        final filters = List<bool>.filled(chips.length, false);
+        filters[chips.indexWhere((c) => c.value == 'laptop')] = true;
 
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: HomePage(
-          title: 'Home',
-          onSelectedMenuChange: (_) {},
-          selectedMenu: SortingOrder.alphabetical,
-          onSelectedDeviceTypesChange: (_) {},
-          deviceTypesValues: filters,
-        ),
-      ));
-      await pumpUntilFound(tester, 'worklap');
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: HomePage(
+              title: 'Home',
+              onSelectedMenuChange: (_) {},
+              selectedMenu: SortingOrder.alphabetical,
+              onSelectedDeviceTypesChange: (_) {},
+              deviceTypesValues: filters,
+            ),
+          ),
+        );
+        await pumpUntilFound(tester, 'worklap');
 
-      Future<void> settle() async {
-        for (var i = 0; i < 20; i++) {
-          await tester.pump(const Duration(milliseconds: 50));
+        Future<void> settle() async {
+          for (var i = 0; i < 20; i++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
         }
-      }
 
-      await tester.tap(find.text('worklap'));
-      await settle();
-      await tester.tap(find.text(AppLocalizations.of(
-              tester.element(find.byType(HomePage)))!
-          .homeDeviceCardEditButton));
-      await settle();
+        await tester.tap(find.text('worklap'));
+        await settle();
+        await tester.tap(
+          find.text(
+            AppLocalizations.of(
+              tester.element(find.byType(HomePage)),
+            )!.homeDeviceCardEditButton,
+          ),
+        );
+        await settle();
 
-      // type letters into the port field; the formatter must strip them so
-      // the field ends up empty rather than holding "abc"
-      final portField = find.byType(TextFormField).last;
-      await tester.enterText(portField, 'a9b8c');
-      await settle();
+        // type letters into the port field; the formatter must strip them so
+        // the field ends up empty rather than holding "abc"
+        final portField = find.byType(TextFormField).last;
+        await tester.enterText(portField, 'a9b8c');
+        await settle();
 
-      final controller =
-          tester.widget<TextFormField>(portField).controller!;
-      expect(controller.text, '98',
-          reason: 'digits-only formatter did not strip non-digits');
-    });
+        final controller = tester.widget<TextFormField>(portField).controller!;
+        expect(
+          controller.text,
+          '98',
+          reason: 'digits-only formatter did not strip non-digits',
+        );
+      },
+    );
   });
 
   group('Port validation range (1-65535)', () {
@@ -445,28 +509,39 @@ void main() {
       for (final ok in ['1', '7', '9', '1024', '65535']) {
         expect(re.hasMatch(ok), isTrue, reason: '$ok should be valid');
       }
-      for (final bad in ['0', '00', '65536', '99999', '100000', 'abc', '7x', '-1']) {
+      for (final bad in [
+        '0',
+        '00',
+        '65536',
+        '99999',
+        '100000',
+        'abc',
+        '7x',
+        '-1',
+      ]) {
         expect(re.hasMatch(bad), isFalse, reason: '$bad should be invalid');
       }
     });
 
-    test('the port field validator allows empty and rejects 0 and 65536',
-        () {
+    test('the port field validator allows empty and rejects 0 and 65536', () {
       // mirrors the inline validator on the port field in
       // bottom_sheet_form.dart: empty means "no port" and stays allowed
-      String? portValidator(String? value) =>
-          value == null || value.isEmpty
-              ? null
-              : RegExp(AppConstants.portValidationRegex).hasMatch(value)
-                  ? null
-                  : 'invalid';
+      String? portValidator(String? value) => value == null || value.isEmpty
+          ? null
+          : RegExp(AppConstants.portValidationRegex).hasMatch(value)
+          ? null
+          : 'invalid';
 
       expect(portValidator(null), isNull, reason: 'null stays allowed');
       expect(portValidator(''), isNull, reason: 'empty stays allowed');
       expect(portValidator('7'), isNull);
       expect(portValidator('65535'), isNull);
       expect(portValidator('0'), isNotNull, reason: '0 is not a valid port');
-      expect(portValidator('65536'), isNotNull, reason: '65536 is out of range');
+      expect(
+        portValidator('65536'),
+        isNotNull,
+        reason: '65536 is out of range',
+      );
     });
   });
 
@@ -476,46 +551,56 @@ void main() {
       pingImplementation = (ip) async => false;
     });
 
-    test('stream closes only after all 254 pings finished, progress reaches 1.0',
-        () async {
-      final progressValues = <double>[];
-      final devices = <NetworkDevice>[];
-      final stream = findDevicesInNetwork('192.168.1', progressValues.add);
-      final sub = stream.listen(devices.add);
+    test(
+      'stream closes only after all 254 pings finished, progress reaches 1.0',
+      () async {
+        final progressValues = <double>[];
+        final devices = <NetworkDevice>[];
+        final stream = findDevicesInNetwork('192.168.1', progressValues.add);
+        final sub = stream.listen(devices.add);
 
-      await sub.asFuture().timeout(const Duration(seconds: 30));
+        await sub.asFuture().timeout(const Duration(seconds: 30));
 
-      // progress reported once per ping, ending at exactly 1.0
-      expect(progressValues.length, 254,
-          reason: 'progress must be reported once per ping');
-      expect(progressValues.first, closeTo(1 / 254, 1e-9));
-      expect(progressValues.last, 1.0);
-      expect(devices, isEmpty); // fake ping answers false for everything
-    });
+        // progress reported once per ping, ending at exactly 1.0
+        expect(
+          progressValues.length,
+          254,
+          reason: 'progress must be reported once per ping',
+        );
+        expect(progressValues.first, closeTo(1 / 254, 1e-9));
+        expect(progressValues.last, 1.0);
+        expect(devices, isEmpty); // fake ping answers false for everything
+      },
+    );
 
-    test('devices found on slow lanes still arrive: close waits for all 254',
-        () async {
-      // .250 is the last address of the first lane; in the old code the
-      // lane holding .254 finished first only if it was fastest. Here the
-      // LAST ping (.254, first lane) is instant and every other address
-      // takes 20ms, so .254 finishes long before the rest: the old code
-      // closed the stream then and the slow devices were lost.
-      pingImplementation = (ip) async {
-        if (ip.endsWith('.254')) return true; // instant
-        await Future.delayed(const Duration(milliseconds: 20));
-        return true;
-      };
+    test(
+      'devices found on slow lanes still arrive: close waits for all 254',
+      () async {
+        // .250 is the last address of the first lane; in the old code the
+        // lane holding .254 finished first only if it was fastest. Here the
+        // LAST ping (.254, first lane) is instant and every other address
+        // takes 20ms, so .254 finishes long before the rest: the old code
+        // closed the stream then and the slow devices were lost.
+        pingImplementation = (ip) async {
+          if (ip.endsWith('.254')) return true; // instant
+          await Future.delayed(const Duration(milliseconds: 20));
+          return true;
+        };
 
-      final devices = <NetworkDevice>[];
-      final stream =
-          findDevicesInNetwork('192.168.1', (_) {});
-      final sub = stream.listen(devices.add);
-      await sub.asFuture().timeout(const Duration(seconds: 30));
+        final devices = <NetworkDevice>[];
+        final stream = findDevicesInNetwork('192.168.1', (_) {});
+        final sub = stream.listen(devices.add);
+        await sub.asFuture().timeout(const Duration(seconds: 30));
 
-      expect(devices.length, 254,
-          reason: 'devices from slow lanes were dropped when .254 finished first');
-      expect(devices.map((d) => d.ipAddress).toSet().length, 254);
-    });
+        expect(
+          devices.length,
+          254,
+          reason:
+              'devices from slow lanes were dropped when .254 finished first',
+        );
+        expect(devices.map((d) => d.ipAddress).toSet().length, 254);
+      },
+    );
 
     test('cancel stops scheduling and adding results', () async {
       pingImplementation = (ip) async {
@@ -535,10 +620,16 @@ void main() {
       expect(progressAtCancel, greaterThan(0), reason: 'scan never started');
 
       await Future.delayed(const Duration(milliseconds: 500));
-      expect(progressValues.length, progressAtCancel,
-          reason: 'progress kept being reported after cancel');
-      expect(devices.length, devicesAtCancel,
-          reason: 'devices kept being added after cancel');
+      expect(
+        progressValues.length,
+        progressAtCancel,
+        reason: 'progress kept being reported after cancel',
+      );
+      expect(
+        devices.length,
+        devicesAtCancel,
+        reason: 'devices kept being added after cancel',
+      );
     });
   });
 
@@ -551,15 +642,17 @@ void main() {
     });
 
     Future<void> pumpDiscover(WidgetTester tester) async {
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: DiscoverPage(
-          updateDevicesList: (devices, type) {},
-          devices: [],
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: DiscoverPage(
+            updateDevicesList: (devices, type) {},
+            devices: [],
+          ),
         ),
-      ));
+      );
       // let initState's discovery and all real async work settle
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 50));
@@ -579,86 +672,107 @@ void main() {
       });
     }
 
-    testWidgets('no Wi-Fi IP: shows "no network found" instead of looping forever',
-        (tester) async {
-      // getWifiIP returns null with no Wi-Fi: old code busy-waited on a null
-      // _subnet forever, so no device list ever appeared.
-      wifiIpLookup = () async => null;
-      pingImplementation = (ip) async => false;
+    testWidgets(
+      'no Wi-Fi IP: shows "no network found" instead of looping forever',
+      (tester) async {
+        // getWifiIP returns null with no Wi-Fi: old code busy-waited on a null
+        // _subnet forever, so no device list ever appeared.
+        wifiIpLookup = () async => null;
+        pingImplementation = (ip) async => false;
 
-      await pumpDiscover(tester);
+        await pumpDiscover(tester);
 
-      // the subnet card renders its whole line as one Text: "Subnet: <value>"
-      final line = tester
-          .widgetList<Text>(find.byType(Text))
-          .map((t) => t.data ?? '')
-          .firstWhere((d) => d.startsWith('Subnet:'));
-      expect(line, 'Subnet: no network found',
-          reason: 'without a Wi-Fi IP the no-network card must be shown');
-      expect(find.text(AppLocalizations.of(
-              tester.element(find.byType(DiscoverPage)))!
-          .discoverNetworkDevicesTitle), findsOneWidget,
-          reason: 'discovery must stop cleanly, not hang the screen');
-    });
+        // the subnet card renders its whole line as one Text: "Subnet: <value>"
+        final line = tester
+            .widgetList<Text>(find.byType(Text))
+            .map((t) => t.data ?? '')
+            .firstWhere((d) => d.startsWith('Subnet:'));
+        expect(
+          line,
+          'Subnet: no network found',
+          reason: 'without a Wi-Fi IP the no-network card must be shown',
+        );
+        expect(
+          find.text(
+            AppLocalizations.of(
+              tester.element(find.byType(DiscoverPage)),
+            )!.discoverNetworkDevicesTitle,
+          ),
+          findsOneWidget,
+          reason: 'discovery must stop cleanly, not hang the screen',
+        );
+      },
+    );
 
-    testWidgets('pull-to-refresh during a running scan does not start a second scan',
-        (tester) async {
-      scanStarts.clear();
-      wifiIpLookup = () async {
-        scanStarts.add('wifi');
-        return '192.168.17.42';
-      };
-      pingImplementation = (ip) async {
-        await Future.delayed(const Duration(milliseconds: 20));
-        return false;
-      };
+    testWidgets(
+      'pull-to-refresh during a running scan does not start a second scan',
+      (tester) async {
+        scanStarts.clear();
+        wifiIpLookup = () async {
+          scanStarts.add('wifi');
+          return '192.168.17.42';
+        };
+        pingImplementation = (ip) async {
+          await Future.delayed(const Duration(milliseconds: 20));
+          return false;
+        };
 
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: DiscoverPage(
-          updateDevicesList: (devices, type) {},
-          devices: [],
-        ),
-      ));
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: DiscoverPage(
+              updateDevicesList: (devices, type) {},
+              devices: [],
+            ),
+          ),
+        );
 
-      for (var i = 0; i < 5; i++) {
-        await tick(tester); // ~50ms fake time: scan clearly still running
-      }
-      expect(scanStarts.length, 1);
+        for (var i = 0; i < 5; i++) {
+          await tick(tester); // ~50ms fake time: scan clearly still running
+        }
+        expect(scanStarts.length, 1);
 
-      // Pull to refresh while the first scan is still running: the refresh
-      // waits for it, so still exactly one scan.
-      final scrollable = find.byType(Scrollable).first;
-      await tester.fling(scrollable, const Offset(0, 300), 1000);
-      await tester.pump();
-      for (var i = 0; i < 5; i++) {
-        await tick(tester);
-      }
-      expect(scanStarts.length, 1,
-          reason: 'pull-to-refresh during a running scan started a second scan');
+        // Pull to refresh while the first scan is still running: the refresh
+        // waits for it, so still exactly one scan.
+        final scrollable = find.byType(Scrollable).first;
+        await tester.fling(scrollable, const Offset(0, 300), 1000);
+        await tester.pump();
+        for (var i = 0; i < 5; i++) {
+          await tick(tester);
+        }
+        expect(
+          scanStarts.length,
+          1,
+          reason: 'pull-to-refresh during a running scan started a second scan',
+        );
 
-      // Let the first scan finish, then refresh again: that one must run.
-      for (var i = 0; i < 80; i++) {
-        await tick(tester);
-      }
-      await tester.fling(scrollable, const Offset(0, 300), 1000);
-      await tester.pump();
-      for (var i = 0; i < 10; i++) {
-        await tick(tester);
-      }
-      expect(scanStarts.length, greaterThanOrEqualTo(2),
-          reason: 'refresh after a finished scan must start a new scan');
+        // Let the first scan finish, then refresh again: that one must run.
+        for (var i = 0; i < 80; i++) {
+          await tick(tester);
+        }
+        await tester.fling(scrollable, const Offset(0, 300), 1000);
+        await tester.pump();
+        for (var i = 0; i < 10; i++) {
+          await tick(tester);
+        }
+        expect(
+          scanStarts.length,
+          greaterThanOrEqualTo(2),
+          reason: 'refresh after a finished scan must start a new scan',
+        );
 
-      // let the second scan finish so no timers are pending at test end
-      for (var i = 0; i < 80; i++) {
-        await tick(tester);
-      }
-    });
+        // let the second scan finish so no timers are pending at test end
+        for (var i = 0; i < 80; i++) {
+          await tick(tester);
+        }
+      },
+    );
 
-    testWidgets('pull-to-refresh retries after a scan without Wi-Fi',
-        (tester) async {
+    testWidgets('pull-to-refresh retries after a scan without Wi-Fi', (
+      tester,
+    ) async {
       scanStarts.clear();
       wifiIpLookup = () async {
         scanStarts.add('wifi');
@@ -666,15 +780,17 @@ void main() {
       };
       pingImplementation = (ip) async => false;
 
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: DiscoverPage(
-          updateDevicesList: (devices, type) {},
-          devices: [],
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: DiscoverPage(
+            updateDevicesList: (devices, type) {},
+            devices: [],
+          ),
         ),
-      ));
+      );
       for (var i = 0; i < 10; i++) {
         await tick(tester);
       }
@@ -695,8 +811,11 @@ void main() {
       for (var i = 0; i < 20 && scanStarts.length < 2; i++) {
         await tick(tester);
       }
-      expect(scanStarts.length, greaterThanOrEqualTo(2),
-          reason: 'pull-to-refresh must retry after a no-Wi-Fi scan');
+      expect(
+        scanStarts.length,
+        greaterThanOrEqualTo(2),
+        reason: 'pull-to-refresh must retry after a no-Wi-Fi scan',
+      );
 
       // let the retried scan run to completion so no timers are pending
       for (var i = 0; i < 80; i++) {
@@ -704,69 +823,83 @@ void main() {
       }
     });
 
-    testWidgets('refresh after a finished scan and mid-scan never list the same IP twice',
-        (tester) async {
-      scanStarts.clear();
-      wifiIpLookup = () async {
-        scanStarts.add('wifi');
-        return '192.168.17.42';
-      };
-      pingImplementation = (ip) async {
-        await Future.delayed(const Duration(milliseconds: 20));
-        return ip.endsWith('.7') || ip.endsWith('.254');
-      };
+    testWidgets(
+      'refresh after a finished scan and mid-scan never list the same IP twice',
+      (tester) async {
+        scanStarts.clear();
+        wifiIpLookup = () async {
+          scanStarts.add('wifi');
+          return '192.168.17.42';
+        };
+        pingImplementation = (ip) async {
+          await Future.delayed(const Duration(milliseconds: 20));
+          return ip.endsWith('.7') || ip.endsWith('.254');
+        };
 
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: DiscoverPage(
-          updateDevicesList: (devices, type) {},
-          devices: [],
-        ),
-      ));
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: DiscoverPage(
+              updateDevicesList: (devices, type) {},
+              devices: [],
+            ),
+          ),
+        );
 
-      // scan 1 runs to completion and lists both found devices once
-      for (var i = 0; i < 80; i++) {
-        await tick(tester);
-      }
-      expect(scanStarts.length, 1);
-      expect(find.text('192.168.17.7'), findsOneWidget);
-      expect(find.text('192.168.17.254'), findsOneWidget);
+        // scan 1 runs to completion and lists both found devices once
+        for (var i = 0; i < 80; i++) {
+          await tick(tester);
+        }
+        expect(scanStarts.length, 1);
+        expect(find.text('192.168.17.7'), findsOneWidget);
+        expect(find.text('192.168.17.254'), findsOneWidget);
 
-      // refresh after the finished scan. Target the outer scrollable: once
-      // devices are listed there are two scrollables on the screen.
-      final scrollable = find.byType(Scrollable).first;
-      await tester.fling(scrollable, const Offset(0, 300), 1000);
-      await tester.pump();
-      for (var i = 0; i < 80; i++) {
-        await tick(tester);
-      }
-      expect(scanStarts.length, greaterThanOrEqualTo(2),
-          reason: 'refresh after a finished scan must rescan');
-      expect(find.text('192.168.17.7'), findsOneWidget,
-          reason: 'same IP listed twice after refreshing a finished scan');
-      expect(find.text('192.168.17.254'), findsOneWidget);
+        // refresh after the finished scan. Target the outer scrollable: once
+        // devices are listed there are two scrollables on the screen.
+        final scrollable = find.byType(Scrollable).first;
+        await tester.fling(scrollable, const Offset(0, 300), 1000);
+        await tester.pump();
+        for (var i = 0; i < 80; i++) {
+          await tick(tester);
+        }
+        expect(
+          scanStarts.length,
+          greaterThanOrEqualTo(2),
+          reason: 'refresh after a finished scan must rescan',
+        );
+        expect(
+          find.text('192.168.17.7'),
+          findsOneWidget,
+          reason: 'same IP listed twice after refreshing a finished scan',
+        );
+        expect(find.text('192.168.17.254'), findsOneWidget);
 
-      // start another scan, then refresh while it is still running
-      await tester.fling(scrollable, const Offset(0, 300), 1000);
-      await tester.pump();
-      for (var i = 0; i < 5; i++) {
-        await tick(tester); // ~50ms fake time: scan clearly still running
-      }
-      await tester.fling(scrollable, const Offset(0, 300), 1000);
-      await tester.pump();
-      // the running scan finishes; give it plenty of pump time
-      for (var i = 0; i < 200; i++) {
-        await tick(tester);
-      }
-      expect(find.text('192.168.17.7'), findsOneWidget,
-          reason: 'same IP listed twice after a mid-scan refresh');
-      expect(find.text('192.168.17.254'), findsOneWidget);
-    });
+        // start another scan, then refresh while it is still running
+        await tester.fling(scrollable, const Offset(0, 300), 1000);
+        await tester.pump();
+        for (var i = 0; i < 5; i++) {
+          await tick(tester); // ~50ms fake time: scan clearly still running
+        }
+        await tester.fling(scrollable, const Offset(0, 300), 1000);
+        await tester.pump();
+        // the running scan finishes; give it plenty of pump time
+        for (var i = 0; i < 200; i++) {
+          await tick(tester);
+        }
+        expect(
+          find.text('192.168.17.7'),
+          findsOneWidget,
+          reason: 'same IP listed twice after a mid-scan refresh',
+        );
+        expect(find.text('192.168.17.254'), findsOneWidget);
+      },
+    );
 
-    testWidgets('leaving mid-scan: no errors, no setState after dispose',
-        (tester) async {
+    testWidgets('leaving mid-scan: no errors, no setState after dispose', (
+      tester,
+    ) async {
       scanStarts.clear();
       wifiIpLookup = () async {
         scanStarts.add('wifi');
@@ -781,22 +914,26 @@ void main() {
         return gate.future.then((_) => false);
       };
 
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Builder(
-          builder: (context) => ElevatedButton(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
                   builder: (_) => DiscoverPage(
                     updateDevicesList: (devices, type) {},
                     devices: [],
                   ),
-                )),
-            child: const Text('open'),
+                ),
+              ),
+              child: const Text('open'),
+            ),
           ),
         ),
-      ));
+      );
       await tester.tap(find.text('open'));
       await tester.pump();
       for (var i = 0; i < 5; i++) {
@@ -819,8 +956,11 @@ void main() {
       for (var i = 0; i < 30; i++) {
         await tick(tester);
       }
-      expect(scanStarts.length, 1,
-          reason: 'leaving mid-scan started a new scan');
+      expect(
+        scanStarts.length,
+        1,
+        reason: 'leaving mid-scan started a new scan',
+      );
 
       // release the gates so the scan can finish and no timers are pending
       for (final g in gates) {
@@ -831,17 +971,21 @@ void main() {
       }
     });
 
-    testWidgets('with a Wi-Fi IP: scans the subnet and shows found devices',
-        (tester) async {
+    testWidgets('with a Wi-Fi IP: scans the subnet and shows found devices', (
+      tester,
+    ) async {
       wifiIpLookup = () async => '192.168.17.42';
-      pingImplementation = (ip) async => ip.endsWith('.7') || ip.endsWith('.254');
+      pingImplementation = (ip) async =>
+          ip.endsWith('.7') || ip.endsWith('.254');
 
       await pumpDiscover(tester);
       // wait for the found devices to appear (reverse DNS can fail in tests;
       // findDevicesInNetwork handles that and still adds the device)
-      for (var i = 0;
-          i < 20 && find.text('192.168.17.254').evaluate().isEmpty;
-          i++) {
+      for (
+        var i = 0;
+        i < 20 && find.text('192.168.17.254').evaluate().isEmpty;
+        i++
+      ) {
         await tester.pump(const Duration(milliseconds: 50));
         await tester.runAsync(() async {
           await Future.delayed(const Duration(milliseconds: 20));
@@ -852,8 +996,11 @@ void main() {
           .widgetList<Text>(find.byType(Text))
           .map((t) => t.data ?? '')
           .firstWhere((d) => d.startsWith('Subnet:'));
-      expect(line, 'Subnet: 192.168.17',
-          reason: 'a Wi-Fi IP means the subnet card must show the subnet');
+      expect(
+        line,
+        'Subnet: 192.168.17',
+        reason: 'a Wi-Fi IP means the subnet card must show the subnet',
+      );
       expect(find.text('192.168.17.254'), findsOneWidget);
       expect(find.text('192.168.17.7'), findsOneWidget);
     });
@@ -874,52 +1021,61 @@ void main() {
       tempDir.deleteSync(recursive: true);
     });
 
-    testWidgets('closing home before loading finishes: no errors, no leaked timer',
-        (tester) async {
-      // Hold the load on a Completer through the injectable hook, so no
-      // real file I/O is involved: mount home (the load starts and waits),
-      // leave the screen, then complete the load. Old code called setState
-      // after dispose in _loadDevices and started the periodic ping timer
-      // in the .then callback, which was never cancelled.
-      final gate = Completer<List<StorageDevice>>();
-      DeviceStorage.loadDevicesOverride = () => gate.future;
-      addTearDown(() {
-        DeviceStorage.loadDevicesOverride = null;
-        if (!gate.isCompleted) {
-          gate.complete([]);
-        }
-      });
+    testWidgets(
+      'closing home before loading finishes: no errors, no leaked timer',
+      (tester) async {
+        // Hold the load on a Completer through the injectable hook, so no
+        // real file I/O is involved: mount home (the load starts and waits),
+        // leave the screen, then complete the load. Old code called setState
+        // after dispose in _loadDevices and started the periodic ping timer
+        // in the .then callback, which was never cancelled.
+        final gate = Completer<List<StorageDevice>>();
+        DeviceStorage.loadDevicesOverride = () => gate.future;
+        addTearDown(() {
+          DeviceStorage.loadDevicesOverride = null;
+          if (!gate.isCompleted) {
+            gate.complete([]);
+          }
+        });
 
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: HomePage(
-          title: 'Home',
-          onSelectedMenuChange: (_) {},
-          selectedMenu: SortingOrder.alphabetical,
-          onSelectedDeviceTypesChange: (_) {},
-          deviceTypesValues: List<bool>.filled(
-              AppConstants().getChipsDeviceTypes().length, true),
-        ),
-      ));
-      await tester.pump(); // initState runs, _loadDevices waits on the gate
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: HomePage(
+              title: 'Home',
+              onSelectedMenuChange: (_) {},
+              selectedMenu: SortingOrder.alphabetical,
+              onSelectedDeviceTypesChange: (_) {},
+              deviceTypesValues: List<bool>.filled(
+                AppConstants().getChipsDeviceTypes().length,
+                true,
+              ),
+            ),
+          ),
+        );
+        await tester.pump(); // initState runs, _loadDevices waits on the gate
 
-      // leave the screen while the load is still in flight
-      await tester.pumpWidget(const SizedBox());
+        // leave the screen while the load is still in flight
+        await tester.pumpWidget(const SizedBox());
 
-      // complete the load now: its .then fires on the disposed state
-      gate.complete([device('s1', 'fileserver', '192.168.1.50', type: 'server')]);
-      await tester.pump();
-      await tester.runAsync(() async {
-        await Future.delayed(const Duration(milliseconds: 50));
-      });
-      // no exception means success; the test framework would have failed on
-      // a setState-after-dispose or a leaked periodic timer
-    });
+        // complete the load now: its .then fires on the disposed state
+        gate.complete([
+          device('s1', 'fileserver', '192.168.1.50', type: 'server'),
+        ]);
+        await tester.pump();
+        await tester.runAsync(() async {
+          await Future.delayed(const Duration(milliseconds: 50));
+        });
+        // no exception means success; the test framework would have failed on
+        // a setState-after-dispose or a leaked periodic timer
+      },
+    );
 
-    testWidgets('discover: dispose completes the pending scan Future',
-        (tester) async {
+    testWidgets('discover: dispose completes the pending scan Future', (
+      tester,
+    ) async {
       // gates keep the scan running so the screen is disposed mid-scan
       final gates = <Completer<void>>[];
       wifiIpLookup = () async => '192.168.17.42';
@@ -929,15 +1085,17 @@ void main() {
         return gate.future.then((_) => false);
       };
 
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: DiscoverPage(
-          updateDevicesList: (devices, type) {},
-          devices: [],
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: DiscoverPage(
+            updateDevicesList: (devices, type) {},
+            devices: [],
+          ),
         ),
-      ));
+      );
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 10));
         await tester.runAsync(() async {
@@ -962,53 +1120,58 @@ void main() {
     });
   });
 
-// ---- Task 3: import parse/validate ----
-group('Import validation', () {
-  test('assets/sample.json parses into two valid devices', () {
-    final raw = File('assets/sample.json').readAsStringSync();
-    final jsonData = json.decode(raw) as List<dynamic>;
-    final devices =
-        jsonData.map((item) => StorageDevice.fromJson(item)).toList();
-    expect(devices.length, 2);
-    expect(devices[0].hostName, 'Raspberry Pi');
-    expect(devices[0].ipAddress, '192.168.1.9');
-    expect(devices[1].deviceType, 'printer');
-  });
-
-  test('half-valid file: one good device then a wrong-type field fails whole parse', () {
-    // mirrors what importJsonFile does: parse EVERYTHING before writing
-    final raw = jsonEncode([
-      {
-        'id': 'ok-1',
-        'hostName': 'good',
-        'ipAddress': '10.0.0.1',
-        'macAddress': 'AA:BB:CC:DD:EE:FF',
-        'wolPort': 9,
-        'deviceType': 'server',
-        'modified': '2026-01-01T10:00:00.000',
-      },
-      {
-        'id': 42, // wrong type, blows up StorageDevice.fromJson
-        'hostName': 'bad',
-        'ipAddress': '10.0.0.2',
-        'macAddress': 'AA:BB:CC:DD:EE:00',
-        'wolPort': 9,
-        'deviceType': 'server',
-        'modified': '2026-01-01T10:00:00.000',
-      },
-    ]);
-    expect(
-      () => (json.decode(raw) as List<dynamic>)
+  // ---- Task 3: import parse/validate ----
+  group('Import validation', () {
+    test('assets/sample.json parses into two valid devices', () {
+      final raw = File('assets/sample.json').readAsStringSync();
+      final jsonData = json.decode(raw) as List<dynamic>;
+      final devices = jsonData
           .map((item) => StorageDevice.fromJson(item))
-          .toList(),
-      throwsA(isA<TypeError>()),
+          .toList();
+      expect(devices.length, 2);
+      expect(devices[0].hostName, 'Raspberry Pi');
+      expect(devices[0].ipAddress, '192.168.1.9');
+      expect(devices[1].deviceType, 'printer');
+    });
+
+    test(
+      'half-valid file: one good device then a wrong-type field fails whole parse',
+      () {
+        // mirrors what importJsonFile does: parse EVERYTHING before writing
+        final raw = jsonEncode([
+          {
+            'id': 'ok-1',
+            'hostName': 'good',
+            'ipAddress': '10.0.0.1',
+            'macAddress': 'AA:BB:CC:DD:EE:FF',
+            'wolPort': 9,
+            'deviceType': 'server',
+            'modified': '2026-01-01T10:00:00.000',
+          },
+          {
+            'id': 42, // wrong type, blows up StorageDevice.fromJson
+            'hostName': 'bad',
+            'ipAddress': '10.0.0.2',
+            'macAddress': 'AA:BB:CC:DD:EE:00',
+            'wolPort': 9,
+            'deviceType': 'server',
+            'modified': '2026-01-01T10:00:00.000',
+          },
+        ]);
+        expect(
+          () => (json.decode(raw) as List<dynamic>)
+              .map((item) => StorageDevice.fromJson(item))
+              .toList(),
+          throwsA(isA<TypeError>()),
+        );
+      },
     );
-  });
 
-  test('broken JSON throws FormatException, not a partial list', () {
-    expect(() => json.decode('{oops') as List<dynamic>,
-        throwsFormatException);
+    test('broken JSON throws FormatException, not a partial list', () {
+      expect(
+        () => json.decode('{oops') as List<dynamic>,
+        throwsFormatException,
+      );
+    });
   });
-});
-
 }

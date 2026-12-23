@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: 'zulu'
           java-version: "17"
@@ -25,19 +25,7 @@ jobs:
           cache: false
           
       - name: Get dependencies
-        run: flutter pub upgrade
-
-      - name: Commit regenerated lockfile
-        run: |
-          if ! git diff --quiet -- pubspec.lock; then
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add pubspec.lock
-            git commit -m "ci: regenerate pubspec.lock via flutter pub upgrade"
-            git push
-          else
-            echo "pubspec.lock unchanged, nothing to commit"
-          fi
+        run: flutter pub get --enforce-lockfile
 
       - name: Update App Icons
         run: dart run flutter_launcher_icons
@@ -70,7 +58,7 @@ jobs:
         run: flutter build apk --release
 
       - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SimpleWOL-Release-APK
           path: build/app/outputs/flutter-apk/app-release.apk

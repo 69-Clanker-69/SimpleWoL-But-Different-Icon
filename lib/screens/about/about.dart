@@ -51,16 +51,22 @@ class _AboutPageState extends State<AboutPage> {
     }
   }
 
-Future<void> initPlatformState() async {
+  Future<void> initPlatformState() async {
     var deviceData = <String, dynamic>{};
 
     // Grab all translations before any async gaps!
     final errorWeb = AppLocalizations.of(context)!.aboutWebPlatformError;
-    final errorFuchsia = AppLocalizations.of(context)!.aboutFuchsiaPlatformError;
+    final errorFuchsia = AppLocalizations.of(
+      context,
+    )!.aboutFuchsiaPlatformError;
     final errorLinux = AppLocalizations.of(context)!.aboutLinuxPlatformError;
     final errorMac = AppLocalizations.of(context)!.aboutMacOSPlatformError;
-    final errorWindows = AppLocalizations.of(context)!.aboutWindowsPlatformError;
-    final errorNoPlatform = AppLocalizations.of(context)!.aboutNoPlatformDetected;
+    final errorWindows = AppLocalizations.of(
+      context,
+    )!.aboutWindowsPlatformError;
+    final errorNoPlatform = AppLocalizations.of(
+      context,
+    )!.aboutNoPlatformDetected;
 
     try {
       if (kIsWeb) {
@@ -110,23 +116,17 @@ Future<void> initPlatformState() async {
   }
 
   Map<String, dynamic> _readAndroidBuildData(AndroidDeviceInfo build) {
-    return <String, dynamic>{
-      'model': build.model,
-    };
+    return <String, dynamic>{'model': build.model};
   }
 
   Map<String, dynamic> _readIosDeviceInfo(IosDeviceInfo data) {
-    return <String, dynamic>{
-      'utsname.nodename': data.utsname.nodename,
-    };
+    return <String, dynamic>{'utsname.nodename': data.utsname.nodename};
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title),
-      ),
+      appBar: AppBar(title: Text(widget.title)),
       body: ListView(
         padding: AppConstants.screenPadding,
         children: [
@@ -138,9 +138,7 @@ Future<void> initPlatformState() async {
           ),
           TextTitle(
             title: AppLocalizations.of(context)!.aboutDevice,
-            children: [
-              getDeviceInfoCard(),
-            ],
+            children: [getDeviceInfoCard()],
           ),
           TextTitle(
             title: AppLocalizations.of(context)!.aboutOpenSourceTitle,
@@ -148,21 +146,23 @@ Future<void> initPlatformState() async {
               SpacedRow(
                 children: [
                   IconTextButton(
-                    text:
-                        AppLocalizations.of(context)!.aboutOpenSourceCodeButton,
+                    text: AppLocalizations.of(
+                      context,
+                    )!.aboutOpenSourceCodeButton,
                     icon: AppConstants.sourceCodeIcon,
                     onPressed: () async {
                       await _launchUrl(_url);
                     },
                   ),
                   IconTextButton(
-                    text: AppLocalizations.of(context)!
-                        .aboutOpenSourceLicenseButton,
+                    text: AppLocalizations.of(
+                      context,
+                    )!.aboutOpenSourceLicenseButton,
                     icon: AppConstants.licenseIcon,
                     onPressed: () => {showLicensePage(context: context)},
                   ),
                 ],
-              )
+              ),
             ],
           ),
           const SizedBox(height: 20),
@@ -171,11 +171,13 @@ Future<void> initPlatformState() async {
               VersionText(text: widget.packageInfo.appName),
               VersionText(text: widget.packageInfo.packageName),
               VersionText(
-                  text: AppLocalizations.of(context)!.aboutVersionText(
-                      widget.packageInfo.version,
-                      widget.packageInfo.buildNumber)),
+                text: AppLocalizations.of(context)!.aboutVersionText(
+                  widget.packageInfo.version,
+                  widget.packageInfo.buildNumber,
+                ),
+              ),
             ],
-          )
+          ),
         ],
       ),
       // This trailing comma makes auto-formatting nicer for build methods.
@@ -185,31 +187,32 @@ Future<void> initPlatformState() async {
   /// return card with device info
   Widget getDeviceInfoCard() {
     return Card(
-        elevation: 0,
-        color:
-            Theme.of(context).colorScheme.secondaryContainer, //primaryContainer
-        child: InkWell(
-            borderRadius: AppConstants.borderRadius,
-            child: ListTile(
-              title: Text(
-                _deviceData['model']?.toString() ??
-                    _deviceData['utsname.nodename']?.toString() ??
-                    _deviceData['Error:']?.toString() ??
-                    '',
-              ),
-              subtitle: Text(
-                "${AppConstants.ipText}: ${_wifiAddress ?? '...'}",
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              minLeadingWidth: 0,
-              // ignore: sized_box_for_whitespace
-              leading: const SizedBox(
-                height: double.infinity,
-                child: Icon(
-                  Icons.phone_iphone,
-                ),
-              ),
-            )));
+      elevation: 0,
+      color: Theme.of(
+        context,
+      ).colorScheme.secondaryContainer, //primaryContainer
+      child: InkWell(
+        borderRadius: AppConstants.borderRadius,
+        child: ListTile(
+          title: Text(
+            _deviceData['model']?.toString() ??
+                _deviceData['utsname.nodename']?.toString() ??
+                _deviceData['Error:']?.toString() ??
+                '',
+          ),
+          subtitle: Text(
+            "${AppConstants.ipText}: ${_wifiAddress ?? '...'}",
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          minLeadingWidth: 0,
+          // ignore: sized_box_for_whitespace
+          leading: const SizedBox(
+            height: double.infinity,
+            child: Icon(Icons.phone_iphone),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -221,9 +224,6 @@ class VersionText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: const TextStyle(color: Colors.grey),
-    );
+    return Text(text, style: const TextStyle(color: Colors.grey));
   }
 }

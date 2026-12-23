@@ -47,9 +47,9 @@ Stream<NetworkDevice> findDevicesInNetwork(
         // try to get the hostname of the device
         String host = "";
         try {
-          await InternetAddress(address)
-              .reverse()
-              .then((value) => host = value.host);
+          await InternetAddress(
+            address,
+          ).reverse().then((value) => host = value.host);
         } on SocketException {
           host = "";
         }
@@ -104,8 +104,10 @@ Stream<T> scanStream<T>(Stream<T> scan) {
 }
 
 /// sends the magic packet to the [device] that should receive a magic wol package in order to get woken up
-Stream<Message> sendWolPackage(
-    {required BuildContext context, required NetworkDevice device}) async* {
+Stream<Message> sendWolPackage({
+  required BuildContext context,
+  required NetworkDevice device,
+}) async* {
   // Validate correct formatting of ip and mac addresses
   final ip = device.ipAddress;
   final mac = device.macAddress;
@@ -114,15 +116,17 @@ Stream<Message> sendWolPackage(
 
   if (!IPv4Address.validate(ip)) {
     yield Message(
-        text: AppLocalizations.of(context)!.homeWolCardIp(ip),
-        type: MsgType.error);
+      text: AppLocalizations.of(context)!.homeWolCardIp(ip),
+      type: MsgType.error,
+    );
     invalid = true;
   }
 
   if (!MACAddress.validate(mac)) {
     yield Message(
-        text: AppLocalizations.of(context)!.homeWolCardMac(mac),
-        type: MsgType.error);
+      text: AppLocalizations.of(context)!.homeWolCardMac(mac),
+      type: MsgType.error,
+    );
     invalid = true;
   }
 
@@ -130,15 +134,17 @@ Stream<Message> sendWolPackage(
   if (port == null || port < 0 || port > 65535) {
     String portString = port == null ? "" : port.toString();
     yield Message(
-        text: AppLocalizations.of(context)!.homeWolCardPort(portString),
-        type: MsgType.error);
+      text: AppLocalizations.of(context)!.homeWolCardPort(portString),
+      type: MsgType.error,
+    );
     invalid = true;
   }
 
   if (invalid) {
     yield Message(
-        text: AppLocalizations.of(context)!.homeWolCardInvalid,
-        type: MsgType.error);
+      text: AppLocalizations.of(context)!.homeWolCardInvalid,
+      type: MsgType.error,
+    );
     return;
   }
 
@@ -156,16 +162,21 @@ Stream<Message> sendWolPackage(
   IPv4Address ipv4Broadcast = IPv4Address(broadcast);
 
   // get localisation string beforehand to avoid using BuildContexts across async gaps
-  String homeWolCardSendWolSuccess =
-      AppLocalizations.of(context)!.homeWolCardSendWolSuccess(ip);
-  String homeWolCardSendWolFail = 
-      AppLocalizations.of(context)!.homeWolCardSendWolFail(ip);
-  String homeWolCardPingInfo =
-      AppLocalizations.of(context)!.homeWolCardPingInfo;
-  String homeWolCardPingSuccess =
-      AppLocalizations.of(context)!.homeWolCardPingSuccess;
-  String homeWolCardPingFail =
-      AppLocalizations.of(context)!.homeWolCardPingFail;
+  String homeWolCardSendWolSuccess = AppLocalizations.of(
+    context,
+  )!.homeWolCardSendWolSuccess(ip);
+  String homeWolCardSendWolFail = AppLocalizations.of(
+    context,
+  )!.homeWolCardSendWolFail(ip);
+  String homeWolCardPingInfo = AppLocalizations.of(
+    context,
+  )!.homeWolCardPingInfo;
+  String homeWolCardPingSuccess = AppLocalizations.of(
+    context,
+  )!.homeWolCardPingSuccess;
+  String homeWolCardPingFail = AppLocalizations.of(
+    context,
+  )!.homeWolCardPingFail;
 
   try {
     WakeOnLAN wol = WakeOnLAN(ipv4Address, macAddress, port: port!);
@@ -175,9 +186,7 @@ Stream<Message> sendWolPackage(
     await wolBroadcast.wake(repeat: 3);
     yield Message(text: homeWolCardSendWolSuccess, type: MsgType.check);
   } catch (e) {
-    yield Message(
-        text: homeWolCardSendWolFail,
-        type: MsgType.error);
+    yield Message(text: homeWolCardSendWolFail, type: MsgType.error);
   }
 
   // ping device until it is online
@@ -192,8 +201,9 @@ Stream<Message> sendWolPackage(
     // ignore: use_build_context_synchronously
     if (!context.mounted) return;
     yield Message(
-        text: AppLocalizations.of(context)!.homeWolCardPing(tries),
-        type: MsgType.ping);
+      text: AppLocalizations.of(context)!.homeWolCardPing(tries),
+      type: MsgType.ping,
+    );
 
     final ping = Ping(ip, count: 1, timeout: 5);
 
@@ -213,11 +223,15 @@ Stream<Message> sendWolPackage(
 
 /// returns a list of Messages by using the sendWolPackage function
 /// accumulates the messages in a list and yields the list after each message
-Stream<List<Message>> sendWolAndGetMessages(
-    {required BuildContext context, required NetworkDevice device}) async* {
+Stream<List<Message>> sendWolAndGetMessages({
+  required BuildContext context,
+  required NetworkDevice device,
+}) async* {
   List<Message> messages = [];
-  await for (Message message
-      in sendWolPackage(context: context, device: device)) {
+  await for (Message message in sendWolPackage(
+    context: context,
+    device: device,
+  )) {
     // if last message is ping, replace it with the new one
     if (messages.isNotEmpty &&
         messages.last.type == MsgType.ping &&
