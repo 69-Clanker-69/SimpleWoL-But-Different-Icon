@@ -21,6 +21,11 @@ class DeviceStorage {
   /// Errors from the most recent loadDevices call, shown in the UI.
   List<String> lastLoadErrors = [];
 
+  /// Optional override for loading the raw device list. Used by tests to
+  /// hold the load on a Completer instead of doing real file I/O. When null,
+  /// [loadDevices] reads devices.json as usual.
+  static Future<List<StorageDevice>> Function()? loadDevicesOverride;
+
   /// Loads the devices from the storage file.
   ///
   /// A missing file means an empty list. If the file exists but cannot be
@@ -30,6 +35,9 @@ class DeviceStorage {
   /// [lastLoadErrors].
   Future<List<StorageDevice>> loadDevices() async {
     lastLoadErrors = [];
+    if (loadDevicesOverride != null) {
+      return loadDevicesOverride!();
+    }
     try {
       final filePath = await getFilePath();
       final file = File(filePath);

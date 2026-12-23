@@ -33,6 +33,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
   // refresh indicator waits for it and no second scan is ever started.
   Future<void>? _scanFuture;
 
+  // The completer behind the running scan, so dispose() can complete it
+  // when the screen is left mid-scan and nothing may hang any more.
+  Completer<void>? _scanCompleter;
+
   // Starts a scan unless one is already running, and returns the future of
   // the running (or freshly started) scan.
   Future<void> _startDiscovery() {
@@ -110,6 +114,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
       }
       if (!completer.isCompleted) completer.complete();
     });
+    _scanCompleter = completer;
     return completer.future;
   }
 
@@ -117,8 +122,13 @@ class _DiscoverPageState extends State<DiscoverPage> {
   void dispose() {
     super.dispose();
     _subscription?.cancel();
-    // Anything awaiting the running scan (e.g. a refresh indicator) must
-    // not hang after the screen is gone.
+    // Complete the pending scan Future: anything awaiting it (e.g. a
+    // refresh indicator) must not hang after the screen is gone.
+    final completer = _scanCompleter;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
+    _scanCompleter = null;
     _scanFuture = null;
   }
 

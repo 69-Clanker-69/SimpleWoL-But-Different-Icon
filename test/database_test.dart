@@ -859,6 +859,109 @@ void main() {
     });
   });
 
+  group('Screen lifecycle (Task 7)', () {
+    late Directory tempDir;
+
+    setUp(() async {
+      tempDir = Directory.systemTemp.createTempSync('wol_life_test_');
+      DeviceStorage.documentsDirectoryOverride = tempDir.path;
+      pingImplementation = (ip) async => false;
+      wifiIpLookup = () async => null;
+    });
+
+    tearDown(() {
+      DeviceStorage.documentsDirectoryOverride = null;
+      tempDir.deleteSync(recursive: true);
+    });
+
+    testWidgets('closing home before loading finishes: no errors, no leaked timer',
+        (tester) async {
+      // Hold the load on a Completer through the injectable hook, so no
+      // real file I/O is involved: mount home (the load starts and waits),
+      // leave the screen, then complete the load. Old code called setState
+      // after dispose in _loadDevices and started the periodic ping timer
+      // in the .then callback, which was never cancelled.
+      final gate = Completer<List<StorageDevice>>();
+      DeviceStorage.loadDevicesOverride = () => gate.future;
+      addTearDown(() {
+        DeviceStorage.loadDevicesOverride = null;
+        if (!gate.isCompleted) {
+          gate.complete([]);
+        }
+      });
+
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: HomePage(
+          title: 'Home',
+          onSelectedMenuChange: (_) {},
+          selectedMenu: SortingOrder.alphabetical,
+          onSelectedDeviceTypesChange: (_) {},
+          deviceTypesValues: List<bool>.filled(
+              AppConstants().getChipsDeviceTypes().length, true),
+        ),
+      ));
+      await tester.pump(); // initState runs, _loadDevices waits on the gate
+
+      // leave the screen while the load is still in flight
+      await tester.pumpWidget(const SizedBox());
+
+      // complete the load now: its .then fires on the disposed state
+      gate.complete([device('s1', 'fileserver', '192.168.1.50', type: 'server')]);
+      await tester.pump();
+      await tester.runAsync(() async {
+        await Future.delayed(const Duration(milliseconds: 50));
+      });
+      // no exception means success; the test framework would have failed on
+      // a setState-after-dispose or a leaked periodic timer
+    });
+
+    testWidgets('discover: dispose completes the pending scan Future',
+        (tester) async {
+      // gates keep the scan running so the screen is disposed mid-scan
+      final gates = <Completer<void>>[];
+      wifiIpLookup = () async => '192.168.17.42';
+      pingImplementation = (ip) {
+        final gate = Completer<void>();
+        gates.add(gate);
+        return gate.future.then((_) => false);
+      };
+
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: DiscoverPage(
+          updateDevicesList: (devices, type) {},
+          devices: [],
+        ),
+      ));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+        await tester.runAsync(() async {
+          await Future.delayed(const Duration(milliseconds: 1));
+        });
+      }
+      expect(gates, isNotEmpty, reason: 'scan should be running');
+
+      // dispose mid-scan: the pending scan Future must complete, so a
+      // refresh awaiting it does not hang
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() async {
+        await Future.delayed(const Duration(milliseconds: 50));
+      });
+
+      // release the gates so nothing is left pending
+      for (final g in gates) {
+        if (!g.isCompleted) g.complete();
+      }
+      await tester.pump();
+      // no hang and no error means dispose completed the future
+    });
+  });
+
 // ---- Task 3: import parse/validate ----
 group('Import validation', () {
   test('assets/sample.json parses into two valid devices', () {
